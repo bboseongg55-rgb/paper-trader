@@ -1,24 +1,25 @@
 {
- "built": "2026-11-28T02:35:54.582Z",
+ "built": "2026-11-30T14:35:21.325Z",
  "asOf": {
-  "date": "2026-11-27",
-  "time": "12:50",
-  "prov": false
+  "date": "2026-11-30",
+  "time": "09:35",
+  "prov": true
  },
  "regime": "하락 추세 (200일선 아래)",
  "account": {
   "equity": {
-   "date": "2026-11-27",
-   "eq": 549791.97,
-   "cash": 164715.16,
+   "date": "2026-11-30",
+   "eq": 553555.75,
+   "cash": 164768.51,
    "hedge": 0,
    "n": 7,
-   "dd": 0.0007,
-   "bench": 556255.6,
-   "time": "12:50"
+   "dd": 0,
+   "bench": 561201.03,
+   "time": "09:35",
+   "prov": true
   },
-  "ret": -0.00037823636363643054,
-  "bench": 0.011373818181818152,
+  "ret": 0.006464999999999943,
+  "bench": 0.020365509090909173,
   "trades": 0,
   "fees": 0,
   "open": [
@@ -26,57 +27,57 @@
     "sym": "MDT",
     "qty": 835,
     "entry": 95.58,
-    "price": 95.48,
+    "price": 94.76,
     "stop": 90.64,
-    "pnl": -79.73
+    "pnl": -680.93
    },
    {
     "sym": "MPC",
     "qty": 119,
     "entry": 360.46,
-    "price": 360.1,
+    "price": 369.47,
     "stop": 326.04,
-    "pnl": -42.85
+    "pnl": 1072.18
    },
    {
     "sym": "PSX",
     "qty": 230,
     "entry": 242.87,
-    "price": 242.63,
+    "price": 247.77,
     "stop": 224.99,
-    "pnl": -55.8
+    "pnl": 1126.4
    },
    {
     "sym": "VLO",
     "qty": 146,
     "entry": 327.81,
-    "price": 327.48,
+    "price": 336.97,
     "stop": 299.57,
-    "pnl": -47.81
+    "pnl": 1337.73
    },
    {
     "sym": "RVMD",
     "qty": 177,
     "entry": 174.77,
-    "price": 174.6,
+    "price": 175.02,
     "stop": 151.52,
-    "pnl": -30.9
+    "pnl": 43.44
    },
    {
     "sym": "SN",
     "qty": 216,
     "entry": 235.76,
-    "price": 235.52,
+    "price": 237.38,
     "stop": 216.73,
-    "pnl": -50.87
+    "pnl": 350.89
    },
    {
     "sym": "VTRS",
     "qty": 3819,
     "entry": 20.21,
-    "price": 20.19,
+    "price": 20.23,
     "stop": 19.13,
-    "pnl": -77.12
+    "pnl": 75.64
    }
   ],
   "lastTrades": [],
@@ -90,46 +91,64 @@
  },
  "signals": [
   {
-   "sym": "MDT",
-   "pb": "pb",
-   "taken": true,
-   "why": ""
+   "sym": "GMAB",
+   "pb": "bo",
+   "taken": false,
+   "why": "장 마감 무렵 다시 판단"
   },
   {
-   "sym": "MPC",
-   "pb": "mo",
-   "taken": true,
-   "why": ""
+   "sym": "ONC",
+   "pb": "bo",
+   "taken": false,
+   "why": "장 마감 무렵 다시 판단"
   },
   {
-   "sym": "PSX",
-   "pb": "mo",
-   "taken": true,
-   "why": ""
+   "sym": "OKTA",
+   "pb": "ch",
+   "taken": false,
+   "why": "장 마감 무렵 다시 판단"
   },
   {
-   "sym": "VLO",
-   "pb": "mo",
-   "taken": true,
-   "why": ""
+   "sym": "ROIV",
+   "pb": "bo",
+   "taken": false,
+   "why": "장 마감 무렵 다시 판단"
   },
   {
-   "sym": "RVMD",
-   "pb": "mo",
-   "taken": true,
-   "why": ""
+   "sym": "IBN",
+   "pb": "bo",
+   "taken": false,
+   "why": "장 마감 무렵 다시 판단"
   },
   {
-   "sym": "SN",
-   "pb": "mo",
-   "taken": true,
-   "why": ""
+   "sym": "RBRK",
+   "pb": "ch",
+   "taken": false,
+   "why": "장 마감 무렵 다시 판단"
   },
   {
-   "sym": "VTRS",
-   "pb": "mo",
-   "taken": true,
-   "why": ""
+   "sym": "PANW",
+   "pb": "ch",
+   "taken": false,
+   "why": "장 마감 무렵 다시 판단"
+  },
+  {
+   "sym": "WELL",
+   "pb": "bo",
+   "taken": false,
+   "why": "장 마감 무렵 다시 판단"
+  },
+  {
+   "sym": "CDW",
+   "pb": "bo",
+   "taken": false,
+   "why": "장 마감 무렵 다시 판단"
+  },
+  {
+   "sym": "EXPD",
+   "pb": "ch",
+   "taken": false,
+   "why": "장 마감 무렵 다시 판단"
   }
  ],
  "book": "2026-11-27",
