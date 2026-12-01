@@ -1,25 +1,25 @@
 {
- "built": "2026-12-01T18:20:24.700Z",
+ "built": "2026-12-01T18:25:25.015Z",
  "asOf": {
   "date": "2026-12-01",
-  "time": "13:20",
+  "time": "13:25",
   "prov": true
  },
  "regime": "200일선 위 · 50일선 아래",
  "account": {
   "equity": {
    "date": "2026-12-01",
-   "eq": 554746.44,
+   "eq": 554731.53,
    "cash": 164786.41,
    "hedge": 0,
    "n": 7,
    "dd": 0,
-   "bench": 565818.35,
-   "time": "13:20",
+   "bench": 565817.58,
+   "time": "13:25",
    "prov": true
   },
-  "ret": 0.00862989090909072,
-  "bench": 0.02876063636363635,
+  "ret": 0.00860278181818197,
+  "bench": 0.028759236363636198,
   "trades": 0,
   "fees": 0,
   "open": [
@@ -27,57 +27,57 @@
     "sym": "MDT",
     "qty": 835,
     "entry": 95.58,
-    "price": 93.37,
+    "price": 93.31,
     "stop": 90.64,
-    "pnl": -1841.58
+    "pnl": -1891.68
    },
    {
     "sym": "MPC",
     "qty": 119,
     "entry": 360.46,
-    "price": 378.38,
+    "price": 378.81,
     "stop": 326.04,
-    "pnl": 2132.47
+    "pnl": 2183.64
    },
    {
     "sym": "PSX",
     "qty": 230,
     "entry": 242.87,
-    "price": 249.48,
+    "price": 249.71,
     "stop": 224.99,
-    "pnl": 1519.7
+    "pnl": 1572.6
    },
    {
     "sym": "VLO",
     "qty": 146,
     "entry": 327.81,
-    "price": 347.94,
+    "price": 348.48,
     "stop": 299.57,
-    "pnl": 2939.35
+    "pnl": 3018.19
    },
    {
     "sym": "RVMD",
     "qty": 177,
     "entry": 174.77,
-    "price": 178.72,
+    "price": 178.5,
     "stop": 151.52,
-    "pnl": 698.34
+    "pnl": 659.4
    },
    {
     "sym": "SN",
     "qty": 216,
     "entry": 235.76,
-    "price": 239.67,
+    "price": 239.52,
     "stop": 216.73,
-    "pnl": 845.53
+    "pnl": 813.13
    },
    {
     "sym": "VTRS",
     "qty": 3819,
     "entry": 20.21,
-    "price": 19.74,
+    "price": 19.72,
     "stop": 19.13,
-    "pnl": -1795.67
+    "pnl": -1872.05
    }
   ],
   "lastTrades": [],
@@ -109,14 +109,14 @@
    "why": "장 마감 무렵 다시 판단"
   },
   {
-   "sym": "TOST",
-   "pb": "bo",
+   "sym": "CAH",
+   "pb": "pb",
    "taken": false,
    "why": "장 마감 무렵 다시 판단"
   },
   {
-   "sym": "CAH",
-   "pb": "pb",
+   "sym": "TOST",
+   "pb": "bo",
    "taken": false,
    "why": "장 마감 무렵 다시 판단"
   },
@@ -139,14 +139,14 @@
    "why": "장 마감 무렵 다시 판단"
   },
   {
-   "sym": "EXPD",
-   "pb": "ch",
+   "sym": "RMD",
+   "pb": "pb",
    "taken": false,
    "why": "장 마감 무렵 다시 판단"
   },
   {
-   "sym": "NDAQ",
-   "pb": "bo",
+   "sym": "EXPD",
+   "pb": "ch",
    "taken": false,
    "why": "장 마감 무렵 다시 판단"
   }
