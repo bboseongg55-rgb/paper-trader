@@ -1,24 +1,25 @@
 {
- "built": "2026-12-01T03:39:15.429Z",
+ "built": "2026-12-01T15:08:45.275Z",
  "asOf": {
-  "date": "2026-11-30",
-  "time": "15:50",
-  "prov": false
+  "date": "2026-12-01",
+  "time": "10:08",
+  "prov": true
  },
  "regime": "200일선 위 · 50일선 아래",
  "account": {
   "equity": {
-   "date": "2026-11-30",
-   "eq": 554103.74,
-   "cash": 164768.58,
+   "date": "2026-12-01",
+   "eq": 556075.58,
+   "cash": 164786.39,
    "hedge": 0,
    "n": 7,
    "dd": 0,
-   "bench": 563302.8,
-   "time": "15:50"
+   "bench": 564276.44,
+   "time": "10:08",
+   "prov": true
   },
-  "ret": 0.007461345454545354,
-  "bench": 0.02418690909090926,
+  "ret": 0.011046509090909096,
+  "bench": 0.025957163636363578,
   "trades": 0,
   "fees": 0,
   "open": [
@@ -26,57 +27,57 @@
     "sym": "MDT",
     "qty": 835,
     "entry": 95.58,
-    "price": 95.23,
+    "price": 93.7,
     "stop": 90.64,
-    "pnl": -288.48
+    "pnl": -1566.03
    },
    {
     "sym": "MPC",
     "qty": 119,
     "entry": 360.46,
-    "price": 371.47,
+    "price": 383.49,
     "stop": 326.04,
-    "pnl": 1310.18
+    "pnl": 2740.56
    },
    {
     "sym": "PSX",
     "qty": 230,
     "entry": 242.87,
-    "price": 245.98,
+    "price": 249.59,
     "stop": 224.99,
-    "pnl": 714.7
+    "pnl": 1545
    },
    {
     "sym": "VLO",
     "qty": 146,
     "entry": 327.81,
-    "price": 338.97,
+    "price": 347.99,
     "stop": 299.57,
-    "pnl": 1629.73
+    "pnl": 2946.65
    },
    {
     "sym": "RVMD",
     "qty": 177,
     "entry": 174.77,
-    "price": 178.42,
+    "price": 179.56,
     "stop": 151.52,
-    "pnl": 645.24
+    "pnl": 847.02
    },
    {
     "sym": "SN",
     "qty": 216,
     "entry": 235.76,
-    "price": 235.65,
+    "price": 236.65,
     "stop": 216.73,
-    "pnl": -22.79
+    "pnl": 193.21
    },
    {
     "sym": "VTRS",
     "qty": 3819,
     "entry": 20.21,
-    "price": 20.18,
+    "price": 19.98,
     "stop": 19.13,
-    "pnl": -115.31
+    "pnl": -879.11
    }
   ],
   "lastTrades": [],
@@ -88,7 +89,68 @@
    }
   ]
  },
- "signals": [],
+ "signals": [
+  {
+   "sym": "ROIV",
+   "pb": "bo",
+   "taken": false,
+   "why": "장 마감 무렵 다시 판단"
+  },
+  {
+   "sym": "VEEV",
+   "pb": "pb",
+   "taken": false,
+   "why": "장 마감 무렵 다시 판단"
+  },
+  {
+   "sym": "EL",
+   "pb": "bo",
+   "taken": false,
+   "why": "장 마감 무렵 다시 판단"
+  },
+  {
+   "sym": "DIS",
+   "pb": "bo",
+   "taken": false,
+   "why": "장 마감 무렵 다시 판단"
+  },
+  {
+   "sym": "NDAQ",
+   "pb": "bo",
+   "taken": false,
+   "why": "장 마감 무렵 다시 판단"
+  },
+  {
+   "sym": "SPOT",
+   "pb": "bo",
+   "taken": false,
+   "why": "장 마감 무렵 다시 판단"
+  },
+  {
+   "sym": "ZBH",
+   "pb": "pb",
+   "taken": false,
+   "why": "장 마감 무렵 다시 판단"
+  },
+  {
+   "sym": "NET",
+   "pb": "ch",
+   "taken": false,
+   "why": "장 마감 무렵 다시 판단"
+  },
+  {
+   "sym": "ACGL",
+   "pb": "pb",
+   "taken": false,
+   "why": "장 마감 무렵 다시 판단"
+  },
+  {
+   "sym": "KO",
+   "pb": "pb",
+   "taken": false,
+   "why": "장 마감 무렵 다시 판단"
+  }
+ ],
  "book": "2026-11-30",
  "evolution": {
   "gen": 0,
