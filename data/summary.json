@@ -1,25 +1,25 @@
 {
- "built": "2026-12-02T18:40:24.328Z",
+ "built": "2026-12-02T18:45:24.354Z",
  "asOf": {
   "date": "2026-12-02",
-  "time": "13:40",
+  "time": "13:45",
   "prov": true
  },
  "regime": "200일선 위 · 50일선 아래",
  "account": {
   "equity": {
    "date": "2026-12-02",
-   "eq": 563174.56,
+   "eq": 563627.93,
    "cash": 24798.11,
    "hedge": 0,
    "n": 9,
    "dd": 0,
-   "bench": 566847.05,
-   "time": "13:40",
+   "bench": 567061.97,
+   "time": "13:45",
    "prov": true
   },
-  "ret": 0.02395374545454554,
-  "bench": 0.030631000000000075,
+  "ret": 0.024778054545454564,
+  "bench": 0.031021763636363664,
   "trades": 0,
   "fees": 0,
   "open": [
@@ -27,73 +27,73 @@
     "sym": "MDT",
     "qty": 835,
     "entry": 95.58,
-    "price": 93.88,
+    "price": 93.96,
     "stop": 90.64,
-    "pnl": -1415.73
+    "pnl": -1348.93
    },
    {
     "sym": "MPC",
     "qty": 119,
     "entry": 360.46,
-    "price": 377.71,
+    "price": 378.47,
     "stop": 326.04,
-    "pnl": 2052.74
+    "pnl": 2143.18
    },
    {
     "sym": "PSX",
     "qty": 230,
     "entry": 242.87,
-    "price": 252.51,
+    "price": 253.12,
     "stop": 224.99,
-    "pnl": 2216.6
+    "pnl": 2356.9
    },
    {
     "sym": "VLO",
     "qty": 146,
     "entry": 327.81,
-    "price": 352.64,
+    "price": 353.71,
     "stop": 299.57,
-    "pnl": 3625.55
+    "pnl": 3781.77
    },
    {
     "sym": "RVMD",
     "qty": 177,
     "entry": 174.77,
-    "price": 183.06,
+    "price": 182.68,
     "stop": 151.52,
-    "pnl": 1466.52
+    "pnl": 1399.26
    },
    {
     "sym": "SN",
     "qty": 216,
     "entry": 235.76,
-    "price": 253.17,
+    "price": 253.25,
     "stop": 216.73,
-    "pnl": 3761.53
+    "pnl": 3778.81
    },
    {
     "sym": "VTRS",
     "qty": 3819,
     "entry": 20.21,
-    "price": 19.86,
+    "price": 19.84,
     "stop": 19.13,
-    "pnl": -1337.39
+    "pnl": -1413.77
    },
    {
     "sym": "VLTO",
     "qty": 708,
     "entry": 117.32,
-    "price": 119.8,
+    "price": 119.84,
     "stop": 114.43,
-    "pnl": 1757.82
+    "pnl": 1786.14
    },
    {
     "sym": "ALL",
     "qty": 217,
     "entry": 262.35,
-    "price": 266.02,
+    "price": 266.47,
     "stop": 251.26,
-    "pnl": 795.94
+    "pnl": 893.59
    }
   ],
   "lastTrades": [],
@@ -108,6 +108,12 @@
  "signals": [
   {
    "sym": "GMAB",
+   "pb": "bo",
+   "taken": false,
+   "why": "장 마감 무렵 다시 판단"
+  },
+  {
+   "sym": "ZS",
    "pb": "bo",
    "taken": false,
    "why": "장 마감 무렵 다시 판단"
@@ -137,6 +143,12 @@
    "why": "장 마감 무렵 다시 판단"
   },
   {
+   "sym": "EL",
+   "pb": "bo",
+   "taken": false,
+   "why": "장 마감 무렵 다시 판단"
+  },
+  {
    "sym": "IBN",
    "pb": "bo",
    "taken": false,
@@ -150,18 +162,6 @@
   },
   {
    "sym": "AMGN",
-   "pb": "bo",
-   "taken": false,
-   "why": "장 마감 무렵 다시 판단"
-  },
-  {
-   "sym": "EL",
-   "pb": "bo",
-   "taken": false,
-   "why": "장 마감 무렵 다시 판단"
-  },
-  {
-   "sym": "MA",
    "pb": "bo",
    "taken": false,
    "why": "장 마감 무렵 다시 판단"
