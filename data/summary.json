@@ -1,106 +1,99 @@
 {
- "built": "2026-12-03T04:11:45.561Z",
+ "built": "2026-12-03T15:26:36.239Z",
  "asOf": {
-  "date": "2026-12-02",
-  "time": "15:50",
-  "prov": false
+  "date": "2026-12-03",
+  "time": "10:26",
+  "prov": true
  },
  "regime": "200일선 위 · 50일선 아래",
  "account": {
   "equity": {
-   "date": "2026-12-02",
-   "eq": 564336.55,
-   "cash": 38.5,
+   "date": "2026-12-03",
+   "eq": 559349.11,
+   "cash": 81455.48,
    "hedge": 0,
-   "n": 10,
-   "dd": 0.0002,
-   "bench": 567067.33,
-   "time": "15:50"
+   "n": 9,
+   "dd": 0.009,
+   "bench": 563718.11,
+   "time": "10:26",
+   "prov": true
   },
-  "ret": 0.02606645454545453,
-  "bench": 0.031031509090909015,
-  "trades": 1,
-  "fees": 1.75,
+  "ret": 0.016998381818181807,
+  "bench": 0.02494201818181807,
+  "trades": 2,
+  "fees": 3.43,
   "open": [
    {
     "sym": "MDT",
     "qty": 835,
     "entry": 95.58,
-    "price": 94.25,
+    "price": 93.05,
     "stop": 90.64,
-    "pnl": -1106.78
+    "pnl": -2108.78
    },
    {
     "sym": "MPC",
     "qty": 119,
     "entry": 360.46,
-    "price": 378.37,
+    "price": 378.12,
     "stop": 326.04,
-    "pnl": 2131.28
+    "pnl": 2101.53
    },
    {
     "sym": "PSX",
     "qty": 230,
     "entry": 242.87,
-    "price": 253.06,
+    "price": 252.62,
     "stop": 224.99,
-    "pnl": 2343.1
+    "pnl": 2241.9
    },
    {
     "sym": "VLO",
     "qty": 146,
     "entry": 327.81,
-    "price": 356.99,
+    "price": 356.34,
     "stop": 328.76,
-    "pnl": 4260.65
+    "pnl": 4165.75
    },
    {
     "sym": "RVMD",
     "qty": 177,
     "entry": 174.77,
-    "price": 184.25,
+    "price": 185.51,
     "stop": 151.52,
-    "pnl": 1677.15
+    "pnl": 1900.17
    },
    {
     "sym": "SN",
     "qty": 216,
     "entry": 235.76,
-    "price": 254.54,
+    "price": 254.24,
     "stop": 216.73,
-    "pnl": 4057.45
+    "pnl": 3992.65
    },
    {
     "sym": "VTRS",
     "qty": 3819,
     "entry": 20.21,
-    "price": 19.74,
+    "price": 19.88,
     "stop": 19.13,
-    "pnl": -1795.67
+    "pnl": -1261.01
    },
    {
     "sym": "ALL",
     "qty": 217,
     "entry": 262.35,
-    "price": 266.76,
+    "price": 259.61,
     "stop": 251.26,
-    "pnl": 956.52
-   },
-   {
-    "sym": "CTAS",
-    "qty": 379,
-    "entry": 223.28,
-    "price": 223.06,
-    "stop": 217.39,
-    "pnl": -84.54
+    "pnl": -595.03
    },
    {
     "sym": "DG",
     "qty": 188,
     "entry": 132.27,
-    "price": 132.14,
+    "price": 133.32,
     "stop": 123.73,
-    "pnl": -24.84
+    "pnl": 197
    }
   ],
   "lastTrades": [
@@ -110,6 +103,13 @@
     "R": 0.82,
     "pnl": 1671.25,
     "reason": "반등 청산"
+   },
+   {
+    "sym": "CTAS",
+    "exit": "2026-12-03",
+    "R": -1.44,
+    "pnl": -3207.3,
+    "reason": "손절, 장중 10:26"
    }
   ],
   "lastChanges": [
@@ -117,27 +117,74 @@
     "date": "2026-11-25",
     "kind": "start",
     "title": "연습 계좌 시작(검증된 규칙만)"
+   },
+   {
+    "date": "2026-12-03",
+    "kind": "loss",
+    "title": "CTAS 손실 복기"
    }
   ]
  },
  "signals": [
   {
-   "sym": "CTAS",
-   "pb": "pb",
-   "taken": true,
-   "why": ""
-  },
-  {
-   "sym": "DG",
-   "pb": "pb",
-   "taken": true,
-   "why": ""
-  },
-  {
-   "sym": "HCA",
-   "pb": "pb",
+   "sym": "GMAB",
+   "pb": "bo",
    "taken": false,
-   "why": "같은 업종 3종목 한도"
+   "why": "장 마감 무렵 다시 판단"
+  },
+  {
+   "sym": "ZS",
+   "pb": "bo",
+   "taken": false,
+   "why": "장 마감 무렵 다시 판단"
+  },
+  {
+   "sym": "OKTA",
+   "pb": "bo",
+   "taken": false,
+   "why": "장 마감 무렵 다시 판단"
+  },
+  {
+   "sym": "PANW",
+   "pb": "bo",
+   "taken": false,
+   "why": "장 마감 무렵 다시 판단"
+  },
+  {
+   "sym": "ROIV",
+   "pb": "bo",
+   "taken": false,
+   "why": "장 마감 무렵 다시 판단"
+  },
+  {
+   "sym": "BIIB",
+   "pb": "bo",
+   "taken": false,
+   "why": "장 마감 무렵 다시 판단"
+  },
+  {
+   "sym": "CRWD",
+   "pb": "ch",
+   "taken": false,
+   "why": "장 마감 무렵 다시 판단"
+  },
+  {
+   "sym": "TGT",
+   "pb": "bo",
+   "taken": false,
+   "why": "장 마감 무렵 다시 판단"
+  },
+  {
+   "sym": "ARGX",
+   "pb": "bo",
+   "taken": false,
+   "why": "장 마감 무렵 다시 판단"
+  },
+  {
+   "sym": "NET",
+   "pb": "bo",
+   "taken": false,
+   "why": "장 마감 무렵 다시 판단"
   }
  ],
  "book": "2026-12-02",
