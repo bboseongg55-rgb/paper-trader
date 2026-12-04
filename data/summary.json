@@ -1,115 +1,90 @@
 {
- "built": "2026-12-04T20:45:25.033Z",
+ "built": "2026-12-04T20:51:43.632Z",
  "asOf": {
   "date": "2026-12-04",
-  "time": "15:45",
-  "prov": true
+  "time": "15:50",
+  "prov": false
  },
  "regime": "하락 추세 (200일선 아래)",
  "account": {
   "equity": {
    "date": "2026-12-04",
-   "eq": 566033.26,
-   "cash": 210.76,
+   "eq": 566339.96,
+   "cash": 162396.66,
    "hedge": 0,
-   "n": 11,
+   "n": 8,
    "dd": 0,
-   "bench": 557776.86,
-   "time": "15:45",
-   "prov": true
+   "bench": 558361.19,
+   "time": "15:50"
   },
-  "ret": 0.029151381818181887,
-  "bench": 0.014139745454545327,
-  "trades": 2,
-  "fees": 3.43,
+  "ret": 0.029709018181818037,
+  "bench": 0.015202163636363508,
+  "trades": 5,
+  "fees": 6.79,
   "open": [
-   {
-    "sym": "MDT",
-    "qty": 835,
-    "entry": 95.58,
-    "price": 94.43,
-    "stop": 90.64,
-    "pnl": -956.48
-   },
    {
     "sym": "MPC",
     "qty": 119,
     "entry": 360.46,
-    "price": 374.97,
+    "price": 375.93,
     "stop": 326.04,
-    "pnl": 1726.68
+    "pnl": 1840.92
    },
    {
     "sym": "PSX",
     "qty": 230,
     "entry": 242.87,
-    "price": 250.72,
+    "price": 251.61,
     "stop": 224.99,
-    "pnl": 1804.9
+    "pnl": 2009.6
    },
    {
     "sym": "VLO",
     "qty": 146,
     "entry": 327.81,
-    "price": 355.99,
+    "price": 356.74,
     "stop": 329.05,
-    "pnl": 4114.65
+    "pnl": 4224.15
    },
    {
     "sym": "RVMD",
     "qty": 177,
     "entry": 174.77,
-    "price": 187.62,
+    "price": 187.95,
     "stop": 151.52,
-    "pnl": 2273.64
+    "pnl": 2332.05
    },
    {
     "sym": "SN",
     "qty": 216,
     "entry": 235.76,
-    "price": 263.43,
-    "stop": 238.29,
-    "pnl": 5977.69
+    "price": 263.17,
+    "stop": 244.14,
+    "pnl": 5921.53
    },
    {
     "sym": "VTRS",
     "qty": 3819,
     "entry": 20.21,
-    "price": 20.47,
+    "price": 20.49,
     "stop": 19.13,
-    "pnl": 992.2
-   },
-   {
-    "sym": "ALL",
-    "qty": 217,
-    "entry": 262.35,
-    "price": 266.74,
-    "stop": 251.26,
-    "pnl": 952.18
-   },
-   {
-    "sym": "DG",
-    "qty": 188,
-    "entry": 132.27,
-    "price": 137.16,
-    "stop": 123.73,
-    "pnl": 918.92
+    "pnl": 1068.58
    },
    {
     "sym": "TEAM",
     "qty": 267,
     "entry": 140.88,
-    "price": 136.01,
+    "price": 136.33,
     "stop": 125.17,
-    "pnl": -1300.49
+    "pnl": -1215.05
    },
    {
     "sym": "CTAS",
     "qty": 200,
     "entry": 218.15,
-    "price": 222.22,
+    "price": 222.45,
     "stop": 212.56,
-    "pnl": 814.41
+    "pnl": 860.41
    }
   ],
   "lastTrades": [
@@ -126,6 +101,27 @@
     "R": -1.44,
     "pnl": -3207.3,
     "reason": "손절, 장중 10:26"
+   },
+   {
+    "sym": "MDT",
+    "exit": "2026-12-04",
+    "R": -0.29,
+    "pnl": -1178.75,
+    "reason": "반등 청산"
+   },
+   {
+    "sym": "ALL",
+    "exit": "2026-12-04",
+    "R": 0.37,
+    "pnl": 895.26,
+    "reason": "반등 청산"
+   },
+   {
+    "sym": "DG",
+    "exit": "2026-12-04",
+    "R": 0.54,
+    "pnl": 866.3,
+    "reason": "반등 청산"
    }
   ],
   "lastChanges": [
@@ -136,69 +132,8 @@
    }
   ]
  },
- "signals": [
-  {
-   "sym": "ONC",
-   "pb": "bo",
-   "taken": false,
-   "why": "장 마감 무렵 다시 판단"
-  },
-  {
-   "sym": "PANW",
-   "pb": "bo",
-   "taken": false,
-   "why": "장 마감 무렵 다시 판단"
-  },
-  {
-   "sym": "REGN",
-   "pb": "bo",
-   "taken": false,
-   "why": "장 마감 무렵 다시 판단"
-  },
-  {
-   "sym": "ROIV",
-   "pb": "bo",
-   "taken": false,
-   "why": "장 마감 무렵 다시 판단"
-  },
-  {
-   "sym": "NET",
-   "pb": "bo",
-   "taken": false,
-   "why": "장 마감 무렵 다시 판단"
-  },
-  {
-   "sym": "ROP",
-   "pb": "bo",
-   "taken": false,
-   "why": "장 마감 무렵 다시 판단"
-  },
-  {
-   "sym": "TMO",
-   "pb": "ch",
-   "taken": false,
-   "why": "장 마감 무렵 다시 판단"
-  },
-  {
-   "sym": "TAK",
-   "pb": "bo",
-   "taken": false,
-   "why": "장 마감 무렵 다시 판단"
-  },
-  {
-   "sym": "TGT",
-   "pb": "bo",
-   "taken": false,
-   "why": "장 마감 무렵 다시 판단"
-  },
-  {
-   "sym": "ULTA",
-   "pb": "bo",
-   "taken": false,
-   "why": "장 마감 무렵 다시 판단"
-  }
- ],
- "book": "2026-12-03",
+ "signals": [],
+ "book": "2026-12-04",
  "evolution": {
   "gen": 0,
   "shadows": 0,
