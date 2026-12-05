@@ -529,6 +529,23 @@ ul.list > li + li { border-top: 1px solid var(--line); }
 .tabbar a[aria-current="page"] { font-weight: 700; }
 .tabbar a[aria-current="page"] svg { stroke-width: 2.2; }
 
+/* the monthly statement: a ruled list like a brokerage statement — component lines indented, totals under an ink rule,
+   last month's figure in small type under this month's */
+.mtabs { margin-top: 2px; }
+.stm { list-style: none; margin: 6px 20px 0; padding: 0; }
+.stm li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.stm li > span:first-child { font-size: 16px; color: var(--sub); min-width: 0; }
+.stm li > span:first-child small, .stm-h small { display: block; font-size: 14px; color: var(--muted); font-weight: 500; }
+.stm li.sub > span:first-child { padding-left: 14px; color: var(--muted); }
+.stm li.tot { border-top: 1px solid var(--ink); }
+.stm li.tot > span:first-child, .stm li.tot2 > span:first-child { color: var(--ink); font-weight: 700; }
+.stm li.tot2 { border-bottom: 3px double var(--ink); padding-bottom: 13px; }
+.stm .v { display: grid; justify-items: end; text-align: right; }
+.stm .v b { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.stm .v b .pc { font-size: 15px; font-weight: 600; }
+.stm .v .prev { font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.stm-h { margin: 22px 20px 0; font-size: 18px; font-weight: 700; }
+.stm-note { margin: 14px 20px 0; font-size: 14px; line-height: 1.6; color: var(--muted); word-break: keep-all; }
 @media (hover: hover) and (pointer: fine) {
   .row:hover, .hl button.hn:hover, details.fold > summary:hover, a.ain-r:hover { background: var(--band); }
   .periods button:not([aria-pressed="true"]):hover { color: var(--ink); }
@@ -1968,6 +1985,100 @@ ul.list > li + li { border-top: 1px solid var(--line); }
     if (funded()) for (const f of CV.fills || []) if (typeof f.pnl === 'number') out.push(f.pnl);
     return out;
   }
+  // ── the monthly account statement (owner 2026-12-04 "finance 플러그인도 가능한거 써서 최대한 현실과 같게"): what a brokerage
+  //    sends each month, laid out like the finance plugin's income statement and balance sheet. 기간 손익: the opening value,
+  //    the month's gain or loss in three parts (realized on stocks, realized on futures and coins, and the rest — the change
+  //    in unrealized gains, interest and fees), the closing value, each against the month before. 잔고 명세: the assets as
+  //    the holdings ring counts them, the short positions' buy-back cost as the liability, and a footing check that the lines add up to the total shown on top.
+  //    The whole account: money moved between its stock, futures and crypto parts is neither a deposit nor a gain
+  let stmtM = null;                          // the month the reader picked; kept when the screen refreshes
+  const PARTN = { crypto: '코인', deriv: '선물', core: '주식' };
+  const monthKeyMs = (ms) => { const st = etStamp(ms); return `${st.slice(0, 4)}-${st.slice(4, 6)}`; };
+  function stmtMonths(rowsC) {
+    const a = S.account, keys = [...new Set(rowsC.map((e) => e.date.slice(0, 7)))];
+    const resets = S.deriv ? (S.deriv.transfers || []).filter((t) => /^reset/.test(t.id || '')).map((t) => t.t || 0) : [];
+    const dStart = resets.length ? Math.max(...resets) : etMs(S.liveStart, '00:00'), cStart = funded() ? CV.start || 0 : 0;
+    return keys.map((k) => {
+      const idx = rowsC.map((e, i) => (e.date.slice(0, 7) === k ? i : -1)).filter((i) => i >= 0), i1 = idx[idx.length - 1], i0 = idx[0] - 1;
+      const open = i0 >= 0 ? rowsC[i0].eq : S.capital, close = rowsC[i1].eq;
+      const b0 = i0 >= 0 ? a.equity[i0].bench : a.equity[0].bench, b1 = a.equity[i1].bench;
+      const inM = (d) => String(d || '').slice(0, 7) === k;
+      const ords = (S.orders || []).filter((o) => inM(o.date));
+      const buys = ords.filter((o) => o.side === 'buy'), sells = ords.filter((o) => o.side === 'sell');
+      const amt = (xs) => xs.reduce((t, o) => t + (o.amount != null ? o.amount : o.qty * o.price), 0);
+      // the futures and crypto parts keep fills from before their restart (11-26 09:31); the statement counts from it
+      const dFills = S.deriv ? (S.deriv.fills || []).filter((f) => (f.t || 0) >= dStart && inM(f.date || monthKeyMs(f.t))) : [];
+      const cFills = funded() ? (CV.fills || []).filter((f) => f.t >= cStart && monthKeyMs(f.t) === k) : [];
+      const sum = (xs, f) => xs.reduce((t, x) => t + (Number(f(x)) || 0), 0);
+      const realS = sum(sells, (o) => o.pnl), realO = sum(dFills, (f) => f.pnl) + sum(cFills, (f) => f.pnl);
+      const pnl = close - open;
+      return { k, open, close, pnl, r: open ? pnl / open : 0, bench: b0 > 0 && b1 > 0 ? b1 / b0 - 1 : null, realS, realO, rest: pnl - realS - realO,
+        nBuy: buys.length, aBuy: amt(buys), nSell: sells.length, aSell: amt(sells), nOther: dFills.length + cFills.length,
+        fees: sum(ords, (o) => o.fee) + sum(dFills, (f) => f.fee) + sum(cFills, (f) => f.fee),
+        moves: (a.flows || []).filter((f) => inM(f.date)), asOf: rowsC[i1], first: i0 < 0, live: k === keys[keys.length - 1] };
+    });
+  }
+  const mLabel = (k) => `${+k.slice(5, 7)}월`;
+  function stmtBody(M, k) {
+    const i = M.findIndex((x) => x.k === k), m = M[i], p = i > 0 ? M[i - 1] : null;
+    const prevV = (f, fmtF) => (p ? `<small class="prev">${mLabel(p.k)} ${fmtF(f(p))}</small>` : '');
+    const line = (lab, v, c, f, fmtF, kind) => `<li class="${kind || ''}"><span>${lab}</span><span class="v"><b class="${c || ''}">${v}</b>${f ? prevV(f, fmtF) : ''}</span></li>`;
+    const when = `${md(m.asOf.date)}${m.asOf.time ? ' ' + esc(m.asOf.time) : ''}`;
+    let h = '<ul class="stm">';
+    h += line(`기초 평가액<small>${m.first ? `${md(S.liveStart)} 시작` : '지난달 말'}</small>`, usd(m.open), '', (x) => x.open, (v) => usd(v));
+    h += line('실현 손익(주식)', sgnUsd(m.realS), cls(m.realS), (x) => x.realS, (v) => sgnUsd(v), 'sub');
+    h += line('실현 손익(선물·코인)', sgnUsd(m.realO), cls(m.realO), (x) => x.realO, (v) => sgnUsd(v), 'sub');
+    h += line('평가손익 변동·이자 등', sgnUsd(m.rest), cls(m.rest), (x) => x.rest, (v) => sgnUsd(v), 'sub');
+    h += line('기간 손익', `${sgnUsd(m.pnl)} <span class="pc">(${pct(m.r)})</span>`, cls(m.pnl), (x) => x.pnl, (v) => sgnUsd(v), 'tot');
+    h += line(`기말 평가액<small>${m.live ? `${when} 기준` : '월말'}</small>`, usd(m.close), '', (x) => x.close, (v) => usd(v), 'tot2');
+    if (m.bench != null) h += line('S&amp;P 500 같은 기간', pct(m.bench), cls(m.bench * 1e4), (x) => x.bench, (v) => (v == null ? '-' : pct(v)));
+    h += '</ul><h3 class="stm-h">거래 내역</h3><ul class="stm">';
+    h += line('주식 매수 체결', `${m.nBuy}건 · ${usd(m.aBuy)}`, '', null);
+    h += line('주식 매도 체결', `${m.nSell}건 · ${usd(m.aSell)}`, '', null);
+    if (m.nOther) h += line('선물·코인 체결', `${m.nOther}건`, '', null);
+    h += line('수수료 합계', usd(m.fees), '', (x) => x.fees, (v) => usd(v));
+    for (const f of m.moves) {
+      const out = f.amount < 0, other = PARTN[f.to || f.from] || '다른 계좌';
+      h += line(`계좌 안 이동<small>${md(f.date)} · 입출금 아님</small>`, `${out ? `주식 → ${other}` : `${other} → 주식`} ${usd(Math.abs(f.amount))}`, '', null);
+    }
+    return h + '</ul>';
+  }
+  function bsHTML() {
+    const { segs } = allocation(), total = totalNow(), a = S.account;
+    const shorts = a.open.filter((p) => p.dir === -1).reduce((t, p) => t + Math.abs(p.value), 0);
+    const assets = segs.reduce((t, x) => t + x.v, 0) + shorts, liab = shorts, diff = assets - liab - total;
+    let h = '<h3 class="stm-h">잔고 명세<small>지금 기준</small></h3><ul class="stm">';
+    const order = ['cash', 'stock', 'bond', 'fut', 'opt', 'els', 'coin', 'perp', 'tok', 'hedge'];
+    for (const g of segs.slice().sort((x, y) => order.indexOf(x.key) - order.indexOf(y.key))) {
+      const v = g.key === 'cash' ? g.v + shorts : g.v;
+      h += `<li class="sub"><span>${esc(g.name)}${g.key === 'fut' ? '<small>증거금</small>' : ''}</span><span class="v"><b>${usd(v)}</b></span></li>`;
+    }
+    h += `<li class="tot"><span>자산 합계</span><span class="v"><b>${usd(assets)}</b></span></li>`;
+    h += `<li class="sub"><span>공매도 되사기 금액</span><span class="v"><b>${liab > 0.005 ? usd(liab) : '없음'}</b></span></li>`;
+    h += `<li class="tot2"><span>순자산(총 자산)</span><span class="v"><b>${usd(assets - liab)}</b></span></li>`;
+    h += `<li><span>합계 확인<small>항목 합계와 맨 위 총 자산</small></span><span class="v"><b class="${Math.abs(diff) < 1 ? 'ok' : 'warn'}">${Math.abs(diff) < 1 ? '일치' : `차이 ${sgnUsd(diff)} (확인필요)`}</b></span></li>`;
+    return h + '</ul>';
+  }
+  function stmtHTML(rowsC) {
+    const M = stmtMonths(rowsC);
+    if (!M.length) return '';
+    if (!stmtM || !M.some((x) => x.k === stmtM)) stmtM = M[M.length - 1].k;
+    const sumM = M.reduce((t, x) => t + x.pnl, 0), last = M[M.length - 1].close - S.capital;
+    let h = `<div class="band"></div><h2>계좌 명세서</h2><div class="periods mtabs" role="group" aria-label="명세서 달">${M.slice().reverse().map((x) => `<button type="button" data-m="${x.k}" aria-pressed="${x.k === stmtM}">${mLabel(x.k)}${x.live ? '(진행 중)' : ''}</button>`).join('')}</div>`;
+    h += `<div id="stmtBody">${stmtBody(M, stmtM)}</div>`;
+    h += bsHTML();
+    h += `<p class="stm-note">달마다 손익을 더하면 ${sgnUsd(sumM)}로, 시작 뒤 총 손익(${sgnUsd(last)}, 마지막 저장 기준)과 ${Math.abs(sumM - last) < 1 ? '같습니다' : `${sgnUsd(sumM - last)} 다릅니다(확인필요)`}. 실현 손익은 체결 기록의 손익을 더한 값이고, '평가손익 변동·이자 등'은 기간 손익에서 실현 손익을 뺀 나머지입니다. 가상 계좌의 명세이며 세금 신고용 자료가 아닙니다.</p>`;
+    return h;
+  }
+  function wireStmt(rowsC) {
+    const box = $('v-profit').querySelector('.mtabs');
+    if (!box) return;
+    box.querySelectorAll('button[data-m]').forEach((b) => b.addEventListener('click', () => {
+      stmtM = b.dataset.m;
+      box.querySelectorAll('button[data-m]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      $('stmtBody').innerHTML = stmtBody(stmtMonths(rowsC), stmtM);
+    }));
+  }
   function renderProfit() {
     const a = S.account;
     if (!a) { $('v-profit').innerHTML = '<p class="empty-row">연습 계좌가 아직 시작되지 않았습니다.</p>'; return; }
@@ -1998,6 +2109,7 @@ ul.list > li + li { border-top: 1px solid var(--line); }
       ['낸 수수료', usd((st.fees || 0) + feesOpen + (a.hedgeFees || 0) + coinFees + (dv ? dv.fees : 0))],
       ['최대 낙폭', fmt(mddC * 100, 1) + '%'],
     ]));
+    h += stmtHTML(rowsC);
     // by day (the whole account; money moved between the stock and crypto accounts is not a gain or loss)
     const days = rowsC.map((e, k) => { const prev = k ? rowsC[k - 1].eq : S.capital; return { date: e.date, time: e.time, prov: e.prov, eq: e.eq, pnl: Math.round((e.eq - prev) * 100) / 100, pct: e.eq / prev - 1 }; }).reverse();
     h += `<div class="band"></div><h2>일별 손익</h2><ul class="list">` + days.map((d) => `<li><div class="row"><span class="l"><b>${dLabel(d.date)}</b><span>${d.prov ? `${esc(d.time)} 기준 · 장중` : `자산 ${usd(d.eq)}`}</span></span>
@@ -2053,6 +2165,7 @@ ul.list > li + li { border-top: 1px solid var(--line); }
     ]);
     h += `<footer>가상 계좌입니다. 실제 돈이 아니며 투자 권유가 아닙니다.<details class="fine"><summary>계산 방식과 가정</summary><p>체결은 받은 가격에서 0.1% 불리하게 잡았고, 수수료는 로빈후드 기준입니다: 위탁 수수료 없음, 매도 때 SEC 수수료(100만 달러당 $20.60, $500 이하 매도는 면제)와 FINRA 수수료(주당 $0.000195, 최대 $9.79, 50주 이하는 면제, 2026년 10~12월은 일시 중단), 매수·매도 때 CAT 수수료(주당 $0.000003, 1센트 미만은 면제). 배당과 세금은 넣지 않았습니다. 채권: 각국 국채는 그 나라 국채 금리와 환율로 계산한 합성 지수(이자 + 금리 변화 × 듀레이션 + 환율, 달러 기준, 실제 상품 아님)이고, 회사채·신흥국·해외 채권은 미국 상장 채권 ETF(분배금 포함 총수익)입니다. 증거금(레버리지)을 쓰면 로빈후드 기준 이자(빌린 금액 5만 달러까지 연 5%, 10만 달러까지 4.8%, 그 이상 4.5%, 하루 단위)를 냅니다. 시세: CNBC 공개 시세(약 5분 간격). 남는 현금은 RP 이자(미국 1개월 국채 금리 − 0.25%p, 365일 기준, 확인필요)를 받습니다. 선물: CME 마이크로 선물 등, CNBC 근월·차월물 시세와 정산가, 로빈후드 수수료(계약당 한쪽 $0.75 + NFA $0.02 + 거래소 수수료, 확인필요)와 체결 1틱 불리, 만기 12일 전 차월물로 교체, 증거금은 명목 금액의 일정 비율로 가정(확인필요). 옵션: CBOE 지연 시세의 매수·매도 호가로 체결, 계약당 약 $0.04 규제·청산 수수료(확인필요). ELS: 실제 상품이 아닌 합성 상품으로, 발행사가 쓰는 방식(몬테카를로)으로 공정 쿠폰을 계산하고 발행사 마진 2%를 뺐습니다(확인필요). 매일 같은 방식으로 평가하며 실제 중도환매 가격과 다를 수 있습니다.</p></details></footer>`;
     put($('v-profit'), h);
+    wireStmt(rowsC);
   }
 
   const ruleVal = (r) => {
