@@ -18,7 +18,7 @@ const readJSON = (f, d) => { try { return JSON.parse(fs.readFileSync(ROOT + f, '
 const gz = (f) => JSON.parse(zlib.gunzipSync(fs.readFileSync(ROOT + f)));
 const r3 = (v) => Math.round(v * 1000) / 1000;
 
-export const VERSION = 5;   // 2: the long record (2009 on) when data/hist has it; 3: earnings reports (the ea method, the pullback filter, the guard); 5: the trade journal
+export const VERSION = 6;   // 2: the long record (2009 on) when data/hist has it; 3: earnings reports (the ea method, the pullback filter, the guard): 5: the trade journal; 6: the anomaly baskets (hi, lv, rv)
 export const RULE = '30건 이상(전반·후반 각 10건 이상), 수수료·슬리피지를 뺀 평균 R과 손익이 전체·전반·후반 모두 0보다 큼';
 function stat(xs) {
   const n = xs.length, m = n ? xs.reduce((a, x) => a + x.R, 0) / n : 0, sd = n > 1 ? Math.sqrt(xs.reduce((a, x) => a + (x.R - m) ** 2, 0) / (n - 1)) : 0;
@@ -133,7 +133,7 @@ export function longMS(MS, P) {
 export function stockChecks(E, D, toI) {
   const from = 210, to = toI != null ? toI : D.dates.length - 1, a = D.dates[from], b = D.dates[to], out = [];
   const base = { from, to, capital: 1000000, params: E.DEFAULTS, adaptive: false, log: false, force: { lev: 1, regimeLevel: 0, shortAny: 1 }, hedgeFlex: 1, chart: 1, chartExit: 0, asym: 1, mom: 1 };
-  const NAMES = { bo: ['신고가 돌파', 'breakout'], pb: ['추세 눌림목(RSI 2 과매도)', 'meanrev'], dt: ['당일 단타', 'breakout'], bd: ['채권 추세', 'trend'], sb: ['하락 돌파 공매도', 'breakout'], ch: ['차트 저항 돌파', 'breakout'], cs: ['차트 지지 이탈 공매도', 'breakout'], mo: ['모멘텀(12-1개월)', 'momentum'], ea: ['실적 서프라이즈 추세(발표 뒤 63거래일)', 'event'] };
+  const NAMES = { bo: ['신고가 돌파', 'breakout'], pb: ['추세 눌림목(RSI 2 과매도)', 'meanrev'], dt: ['당일 단타', 'breakout'], bd: ['채권 추세', 'trend'], sb: ['하락 돌파 공매도', 'breakout'], ch: ['차트 저항 돌파', 'breakout'], cs: ['차트 지지 이탈 공매도', 'breakout'], mo: ['모멘텀(12-1개월)', 'momentum'], ea: ['실적 서프라이즈 추세(발표 뒤 63거래일)', 'event'], hi: ['52주 고점 근접(George·Hwang 2004)', 'momentum'], lv: ['저변동성(Ang 외 2006)', 'lowvol'], rv: ['단기 반전 5일(Jegadeesh 1990)', 'meanrev'] };
   for (const k of Object.keys(NAMES)) {
     const r = E.simulate(D, Object.assign({}, base, { only: k, brakes: false }));
     const tr = (r.trades || []).filter((x) => x.pb === k && Number.isFinite(x.R)).map((x) => ({ at: x.exitDate, R: x.R, pnl: x.pnl }));
@@ -169,6 +169,18 @@ export function stockOverlays(E, D, allow, toI) {
     for (const m of S) {
       const w = run({ allow: S.filter((x) => x !== m), brakes: 'emergency', force: F1 });
       if (w.h1.sharpe > baseRes.h1.sharpe && w.h2.sharpe > baseRes.h2.sharpe) { drops.push({ k: m, with: baseRes, without: w }); S = S.filter((x) => x !== m); baseRes = w; again = true; break; }
+    }
+  }
+  // (owner 2026-12-08) the anomaly baskets added from the literature carry the burden of proof: start from the book without
+  // any of them, add one at a time, and keep it only if the book with it beats the book without it in both halves
+  const NEW = ['hi', 'lv', 'rv'].filter((m) => S.includes(m));
+  if (NEW.length && S.length > NEW.length) {
+    S = S.filter((x) => !NEW.includes(x));
+    baseRes = run({ allow: S, brakes: 'emergency', force: F1 });
+    for (const m of NEW) {
+      const w = run({ allow: S.concat([m]), brakes: 'emergency', force: F1 });
+      if (w.h1.sharpe > baseRes.h1.sharpe && w.h2.sharpe > baseRes.h2.sharpe) { S = S.concat([m]); baseRes = w; }
+      else drops.push({ k: m, with: w, without: baseRes, added: true });
     }
   }
   allow = S;
@@ -351,7 +363,7 @@ export function run(o) {
   items.push(...stockChecks(E, D, to));
   const passStock = items.filter((x) => x.book === 'stock' && x.pass).map((x) => x.k);
   const ov = stockOverlays(E, D, passStock, to), allowStock = ov.keep || [];
-  for (const d of ov.drops || []) { const x = items.find((y) => y.k === d.k); if (x) { x.pass = false; x.soloPass = true; x.why = `혼자서는 통과했지만 다른 검증된 방법과 함께 돌리면 빼는 편이 전반·후반 모두 나음(샤프 지수 ${d.with.h1.sharpe}→${d.without.h1.sharpe}, ${d.with.h2.sharpe}→${d.without.h2.sharpe})`; } }
+  for (const d of ov.drops || []) { const x = items.find((y) => y.k === d.k); if (x) { x.pass = false; x.soloPass = true; x.why = d.added ? `혼자서는 통과했지만 계좌 전체가 넣었을 때 전반·후반 모두 나아지지 않음(샤프 지수 넣으면 ${d.with.h1.sharpe}·${d.with.h2.sharpe}, 빼면 ${d.without.h1.sharpe}·${d.without.h2.sharpe})` : `혼자서는 통과했지만 다른 검증된 방법과 함께 돌리면 빼는 편이 전반·후반 모두 나음(샤프 지수 ${d.with.h1.sharpe}→${d.without.h1.sharpe}, ${d.with.h2.sharpe}→${d.without.h2.sharpe})`; } }
   items.push({ k: 'hedge', book: 'stock', name: '하락 대비 헷지(국채·경기방어주·인버스)', family: 'hedge', data: ov.window, pass: ov.cfg.hedge, why: ov.cfg.hedge ? '검증된 방법과 함께 전반·후반 모두 샤프 지수 개선' : '검증된 방법과 함께 돌리면 전반·후반 중 한쪽 이상에서 샤프 지수가 나빠짐', overlay: true });
   const jt = (ov.tests || []).find((x) => x.k === 'journal');
   if (jt) items.push({ k: 'journal', book: 'stock', name: '매매 일지 반영(같은 조건의 지난 매매 성적으로 비중 조절)', family: 'overlay', data: ov.window, pass: !!ov.cfg.journal, why: ov.cfg.journal ? `검증된 방법과 함께 전반·후반 모두 샤프 지수 개선(${jt.ref.h1.sharpe}→${jt.res.h1.sharpe}, ${jt.ref.h2.sharpe}→${jt.res.h2.sharpe})` : `전반·후반 중 한쪽 이상에서 샤프 지수가 나아지지 않음(${jt.ref.h1.sharpe}→${jt.res.h1.sharpe}, ${jt.ref.h2.sharpe}→${jt.res.h2.sharpe})`, overlay: true });
