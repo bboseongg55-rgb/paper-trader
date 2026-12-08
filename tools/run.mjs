@@ -34,7 +34,7 @@ const L = Object.assign({}, live, { days });
 const capital = settings.capital || 100000, liveStart = settings.liveStart || '2026-11-17';
 // after the owner's reset the stock book holds only its own share (bookCapital); capital is the whole account's start.
 // quietDay: the book's first day is the last closed one, replayed without new trades so the account starts flat
-const bookCapital = settings.bookCapital || capital, QUIET = { bo: 0, pb: 0, dt: 0, sb: 0, bd: 0, ch: 0, cs: 0, mo: 0 };
+const bookCapital = settings.bookCapital || capital, QUIET = { bo: 0, pb: 0, dt: 0, sb: 0, bd: 0, ch: 0, cs: 0, mo: 0, ea: 0, rt: 0, lt: 0 };
 // leverage for the stock account: buying power up to 1.5 × its value (margin interest on what is borrowed); shorts need
 // 150% of their value set aside. Sizing still goes by the risk to each stop, so this is a ceiling, not a target
 // the owner's settings (2026-11-21): long entries in every market phase (regimeLevel 0: the S&P 500's trend no longer
@@ -67,18 +67,20 @@ const rpFor = (dates) => {
   let j = 0, last = null;
   return dates.map((d) => { while (j < ks.length && ks[j] <= d) last = y[ks[j++]]; return last == null ? null : Math.max(0, last - Dv.CFG.rpSpread * 100) / 100; });
 };
-const D = E.prepare(seed, L, intra, { instruments: bondsHist ? (dates) => Bonds.build(bondsHist, L.days, dates) : null, rp: rpFor });
+// earnings reports (tools/earnings.mjs): the ea method, the pullback filter and the guard, where the checks kept them
+const EARN = Verify.earnData();
+const D = E.prepare(seed, L, intra, { instruments: bondsHist ? (dates) => Bonds.build(bondsHist, L.days, dates) : null, rp: rpFor, earn: EARN });
 const T = D.dates.length;
 // the strategy checks (tools/verify.mjs, owner 2026-11-26: only what a backtest has proved trades), once for each new
 // closed day: every method alone over all the history, the overlays, the futures, rates and coin strategies. The account
 // then runs only the verified methods with fixed rules (no retuning, no ranking of the methods against each other)
 const lastFinal = ((L.days || []).filter((x) => x.final !== false).slice(-1)[0] || {}).date || null;
 let ver = readJSON('data/verify.json', null), verChanged = false;
-if (lastFinal && (!ver || ver.day !== lastFinal || ver.v !== Verify.VERSION)) {
+if (lastFinal && (!ver || ver.day !== lastFinal || ver.v !== Verify.VERSION || (ver.longKey || null) !== Verify.longKey())) {
   const t1 = Date.now();
   try {
     const toI = D.dates.lastIndexOf(lastFinal);
-    ver = Object.assign(Verify.run({ E, D, MS, Dv, C: require('../crypto.js'), to: toI >= 0 ? toI : T - 1 }), { day: lastFinal });
+    ver = Object.assign(Verify.run({ E, D, MS, Dv, C: require('../crypto.js'), to: toI >= 0 ? toI : T - 1, seed, L, Bonds, bondsHist, lastFinal, earn: EARN }), { day: lastFinal });
     verChanged = true; console.log('verify', Math.round((Date.now() - t1) / 1000) + 's', JSON.stringify(ver.allow));
   } catch (e) { console.log('verify failed', String((e && e.stack) || e).slice(0, 400)); }
 }
@@ -86,7 +88,7 @@ const FIXED_MODE = !!(ver && ver.allow);
 if (FIXED_MODE) FORCE.lev = ver.cfg.lev;
 // days whose closing prices are final go into the book
 const adv = warm || book ? E.advanceBook(D, Object.assign({ book, warm, capital: bookCapital, liveStart, btStart: settings.btStart, tilt: (dt) => (dt === settings.quietDay ? QUIET : tiltAt(dt)), force: FORCE },
-  FIXED_MODE ? { fixed: true, allow: ver.allow.stock, brakes: ver.cfg.brakes } : {})) : { book: null, added: [] };
+  FIXED_MODE ? { fixed: true, allow: ver.allow.stock, brakes: ver.cfg.brakes, earnFilter: !!ver.cfg.earnFilter, earnGuard: !!ver.cfg.earnGuard } : {})) : { book: null, added: [] };
 book = adv.book;
 let bookChanged = adv.added.length > 0;
 // the evolution lab, once for each evening (a failure is noted once for that day and does not stop the account)
@@ -177,7 +179,9 @@ const cryptoSeen = new Set(((cv && cv.transfers) || []).map((x) => x.id));
 const transit = () => alloc.transfers.reduce((a, t) => a + (t.to === 'crypto' && t.stockDone && !cryptoSeen.has(t.id) ? t.amount : t.from === 'crypto' && !t.stockDone && cryptoSeen.has(t.id) ? t.amount : 0), 0);
 const valAt = (sym, d) => { const m = MS[sym] || {}; if (m[d] != null) return m[d]; const q = (mk.ix || {})[sym]; if (q && q.time && q.time.slice(0, 10) === d) return q.px; const ks = Object.keys(m).filter((k) => k <= d).sort(); return ks.length ? m[ks[ks.length - 1]] : null; };
 let decided = false;
-if (book && MS['.SPX'] && (!alloc.cio || alloc.cio.date < book.date || alloc.cio.v !== CIO.V)) {
+// (and again the same day when the checks came out differently, so the page lists what now trades)
+const verSig = ver && ver.allow ? JSON.stringify(ver.allow) + '|' + JSON.stringify(ver.cfg || {}) : null;
+if (book && MS['.SPX'] && (!alloc.cio || alloc.cio.date < book.date || alloc.cio.v !== CIO.V || (verSig && alloc.cio.verSig !== verSig))) {
   const pic = CIO.picture(MS, book.date);
   // what the allocator needs to know about the account: the stocks it would protect, and today's ELS coupon
   const expo = book.state.positions.filter((p) => p.pb !== 'bd').reduce((a, p) => a + p.qty * (p.lastPx || p.fill || 0), 0)
@@ -195,7 +199,7 @@ if (book && MS['.SPX'] && (!alloc.cio || alloc.cio.date < book.date || alloc.cio
   const wheelHeld = dst ? Object.values(dst.stk || {}).reduce((a, x) => a + x.qty * x.px, 0) + dst.opt.filter((o) => o.side === 'csp').reduce((a, o) => a + o.n * 100 * o.k, 0) : 0;
   let learn = null; try { learn = learnByPhase(); } catch (e) { learn = null; }
   const dec = CIO.decide(pic, { exposure: expo, elsCoupon, iwm, account: acct0, wheelHeld, learn, verify: ver });
-  alloc.cio = dec; decided = true; allocChanged = true;
+  alloc.cio = Object.assign(dec, { verSig }); decided = true; allocChanged = true;
   alloc.history = (alloc.history || []).filter((h) => h.date !== book.date).concat([{ date: book.date, key: dec.regime.key, label: dec.regime.label, headline: dec.headline, target: dec.target }]).slice(-250);
   const lt = alloc.tilts[alloc.tilts.length - 1];
   if (!lt || JSON.stringify(lt.core) !== JSON.stringify(dec.tilt.core)) alloc.tilts.push({ from: book.date, core: dec.tilt.core });
@@ -349,7 +353,8 @@ const state = {
     marginPaid: lv.marginPaid || 0, rpGot: lv.rpGot || 0, lev: lv.lev || 1, flows: (book && book.flows) || [],
     // money moved out after the last row (the row is before the move): the stock account's value now
     flowsAfter: Math.round(((book && book.flows) || []).filter((f) => lv.equity.length && f.date >= lv.equity[lv.equity.length - 1].date).reduce((a, f) => a + f.amount, 0) * 100) / 100 } : null,
-  alloc: { cio: alloc.cio ? Object.assign({}, alloc.cio, { pic: undefined }) : null, transfers: alloc.transfers.slice(-40), history: (alloc.history || []).slice(-60), first: alloc.first || null },
+  alloc: { cio: alloc.cio ? Object.assign({}, alloc.cio, { pic: undefined }) : null, transfers: alloc.transfers.slice(-40), history: (alloc.history || []).slice(-60), first: alloc.first || null,
+    reset: alloc.reset ? { id: alloc.reset.id, at: alloc.reset.at, capital: alloc.reset.capital } : null },
   deriv: dst ? Dv.view(dst) : null,
   rates: { rp: (() => { const r = rpFor([res.D.last])[0]; return r == null ? null : Math.round(r * 1e5) / 1e5; })(), y1m: valAt('US1M', res.D.last) },
   macro: lv ? E.macroView(D, lv) : null,
@@ -358,7 +363,23 @@ const state = {
   compare: compareView(),
   orders, daily, byPb,
   data: { liveBuilt: live.built || null, sources: readJSON('data/source.json', null) },
+  // each held stock's earnings reports (tools/earnings.mjs) and its latest headlines (tools/news.mjs), for the page
+  info: infoView(),
 };
+function infoView() {
+  const held = [...new Set(((lv && lv.open) || []).filter((p) => p.kind !== 'bond').map((p) => p.sym))], key = (s) => String(s).toUpperCase().replace(/[./]/g, '-');
+  const N = readJSON('data/news.json', null), out = {};
+  for (const s of held) {
+    const rows = (EARN && EARN.s[key(s)]) || [], last = rows.filter((r) => r[1] != null && r[0] <= res.D.last).slice(-1)[0] || null, nx = EARN && EARN.next[key(s)];
+    const i = D.S.findIndex((x) => x.s === s), t = last && i >= 0 ? D.dates.findIndex((d) => d >= last[0]) : -1;
+    // the reaction: the close before the report day to the close after it, against the S&P 500 (as the checks measure it)
+    let ear = null;
+    if (t >= 1 && t + 1 < D.dates.length) { const c = D.S[i].c, a = c[t - 1], b = c[t + 1], sa = D.spx[t - 1], sb = D.spx[t + 1]; if (a > 0 && b > 0 && sa > 0 && sb > 0) ear = Math.round((b / a - 1 - (sb / sa - 1)) * 10000) / 10000; }
+    out[s] = { last: last ? { d: last[0], eps: last[1], fc: last[2], surp: last[3], n: last[4], ear } : null, next: nx ? { d: nx[0], time: nx[1] || '', fc: nx[2] } : null,
+      news: ((N && N.s && N.s[s]) || []).slice(0, 6) };
+  }
+  return { at: (N && N.built) || null, earnTo: EARN ? EARN.to : null, s: out };
+}
 // the account's direction in each underlying (+1 long, −1 short) outside the coin account: stocks held or sold short,
 // index and metal futures as their ETFs, SPY options by the sign of the contracts (puts bought and calls sold count as
 // short). The coin account reads it and never holds a token the other way (the owner: no long and short of one thing)
