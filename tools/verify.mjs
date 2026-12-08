@@ -18,7 +18,7 @@ const readJSON = (f, d) => { try { return JSON.parse(fs.readFileSync(ROOT + f, '
 const gz = (f) => JSON.parse(zlib.gunzipSync(fs.readFileSync(ROOT + f)));
 const r3 = (v) => Math.round(v * 1000) / 1000;
 
-export const VERSION = 4;   // 2: the long record (2009 on) when data/hist has it; 3: earnings reports (the ea method, the pullback filter, the guard)
+export const VERSION = 5;   // 2: the long record (2009 on) when data/hist has it; 3: earnings reports (the ea method, the pullback filter, the guard); 5: the trade journal
 export const RULE = '30건 이상(전반·후반 각 10건 이상), 수수료·슬리피지를 뺀 평균 R과 손익이 전체·전반·후반 모두 0보다 큼';
 function stat(xs) {
   const n = xs.length, m = n ? xs.reduce((a, x) => a + x.R, 0) / n : 0, sd = n > 1 ? Math.sqrt(xs.reduce((a, x) => a + (x.R - m) ** 2, 0) / (n - 1)) : 0;
@@ -191,6 +191,15 @@ export function stockOverlays(E, D, allow, toI) {
     const ref = cfg.earnFilter ? tests[tests.length - 1].res : baseRes, betterThan = (x, y) => x.h1.sharpe > y.h1.sharpe && x.h2.sharpe > y.h2.sharpe;
     tests.push({ k: 'earnGuard', name: '실적 악화(예상보다 −5% 이하·발표 앞뒤 S&P보다 −3% 이하) 보유 종목 정리', res: eg, keep: betterThan(eg, ref) }); cfg.earnGuard = betterThan(eg, ref);
   }
+  // the trade journal (owner 2026-12-08): the same book with every setting kept so far, with and without sizing each buy
+  // by how the method's earlier trades did in the same conditions; kept only if it helps in both halves
+  cfg.journal = false;
+  {
+    const cur = { allow: cfg.hedge ? allow.concat(['hedge']) : allow, brakes: cfg.brakes, force: { lev: cfg.lev, regimeLevel: 0, shortAny: 1 }, earnFilter: !!cfg.earnFilter, earnGuard: !!cfg.earnGuard };
+    const ref = run(cur), jr = run(Object.assign({}, cur, { journal: true }));
+    const keep = jr.h1.sharpe > ref.h1.sharpe && jr.h2.sharpe > ref.h2.sharpe;
+    tests.push({ k: 'journal', name: '매매 일지 반영(같은 조건의 지난 매매 성적으로 1회 비중 ×0.5~1.5)', res: jr, ref, keep }); cfg.journal = keep;
+  }
   return { cfg, tests, keep: S, drops, window: `${D.dates[from]}~${D.dates[to]}`, split: D.dates[midI] };
 }
 
@@ -344,6 +353,8 @@ export function run(o) {
   const ov = stockOverlays(E, D, passStock, to), allowStock = ov.keep || [];
   for (const d of ov.drops || []) { const x = items.find((y) => y.k === d.k); if (x) { x.pass = false; x.soloPass = true; x.why = `혼자서는 통과했지만 다른 검증된 방법과 함께 돌리면 빼는 편이 전반·후반 모두 나음(샤프 지수 ${d.with.h1.sharpe}→${d.without.h1.sharpe}, ${d.with.h2.sharpe}→${d.without.h2.sharpe})`; } }
   items.push({ k: 'hedge', book: 'stock', name: '하락 대비 헷지(국채·경기방어주·인버스)', family: 'hedge', data: ov.window, pass: ov.cfg.hedge, why: ov.cfg.hedge ? '검증된 방법과 함께 전반·후반 모두 샤프 지수 개선' : '검증된 방법과 함께 돌리면 전반·후반 중 한쪽 이상에서 샤프 지수가 나빠짐', overlay: true });
+  const jt = (ov.tests || []).find((x) => x.k === 'journal');
+  if (jt) items.push({ k: 'journal', book: 'stock', name: '매매 일지 반영(같은 조건의 지난 매매 성적으로 비중 조절)', family: 'overlay', data: ov.window, pass: !!ov.cfg.journal, why: ov.cfg.journal ? `검증된 방법과 함께 전반·후반 모두 샤프 지수 개선(${jt.ref.h1.sharpe}→${jt.res.h1.sharpe}, ${jt.ref.h2.sharpe}→${jt.res.h2.sharpe})` : `전반·후반 중 한쪽 이상에서 샤프 지수가 나아지지 않음(${jt.ref.h1.sharpe}→${jt.res.h1.sharpe}, ${jt.ref.h2.sharpe}→${jt.res.h2.sharpe})`, overlay: true });
   items.push(ctaCheck(Dv, MS));
   items.push(curveCheck(MS));
   items.push(basisCheck(MS));
