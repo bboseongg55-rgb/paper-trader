@@ -20,4 +20,15 @@
   - `data/`: 가격 기록(`seed.json` 과거, `live.json` 연습 기간, `intraday/` 보유 종목 장중 가격)
   - `.github/workflows/trade.yml`: 실행 일정
 
-수동 실행: Actions → trade → Run workflow (`session` 장중 수집 시작, `rebuild` 다시 계산, `probe` 가격 출처 점검).
+## 차트 스크리너 (`screener/`)
+
+미국(S&P 500)·한국(KOSPI 200)·일본(닛케이 225)·대만(거래대금 상위 100) 약 1,000종목에서 **장기저항 돌파**, **수평저항 돌파**(같은 가격에서 여러 번 막힌 저항을 뚫음), **보조지표가 좋은 차트**(정배열, MACD 골든크로스, 거래량 급증, 20일선 눌림 반등, 변동성 수렴)를 점수로 골라 줍니다.
+
+- **화면**: https://bboseongg55-rgb.github.io/paper-trader/screener/ (시장 탭, 신호 칩 거르기, 검색, 정렬, 종목을 누르면 캔들 차트·이동평균·돌파한 저항선·기본 정보)
+- **시세 반영**: GitHub Actions `screener`가 장중 30분마다(아시아 장·미국 장 각각) 최근 5일 시세를 받아 다시 계산하고, 토요일마다 2년치를 새로 받습니다. 첫째 토요일에는 종목 목록도 새로 만듭니다.
+- **데이터 출처(무료, API 키 없음)**: Yahoo Finance 차트 → 실패하면 Stooq(미국·일본) / 대만증권거래소 공개 API(대만). 종목 목록은 Wikipedia와 대만증권거래소.
+- **데이터 저장**: 차트 파일(20MB 남짓)은 main에 쌓지 않고 `screener-data` 가지에 커밋 하나로 매번 바꿔 씁니다.
+- **파일**: `screener/index.html`(화면), `screener/build.mjs`(시세 수집·점수 계산), `screener/universe.mjs`(종목 목록), `.github/workflows/screener.yml`(실행 일정)
+- 수동 실행: Actions → screener → Run workflow (`full`은 2년치 전체, `update`는 최근 5일).
+
+수동 실행(자동매매): Actions → trade → Run workflow (`session` 장중 수집 시작, `rebuild` 다시 계산, `probe` 가격 출처 점검).

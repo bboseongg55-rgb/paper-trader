@@ -1,10 +1,11 @@
 # Publishes the page on GitHub Pages when the page or the engine changes. The account data itself is read by the page
-# from the repository (data/state.json), so it does not need a new deployment every few minutes.
+# from the repository (data/state.json), so it does not need a new deployment every few minutes. The screener page
+# (screener/index.html → /screener/) reads its data from the screener-data branch the same way.
 name: pages
 on:
   push:
     branches: [main]
-    paths: ['index.html', 'manifest.webmanifest', 'icons/**', 'fonts/**', '.github/workflows/pages.yml']
+    paths: ['index.html', 'manifest.webmanifest', 'icons/**', 'fonts/**', 'screener/index.html', '.github/workflows/pages.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -23,6 +24,7 @@ jobs:
           mkdir -p _site/data
           cp index.html manifest.webmanifest _site/
           cp -r fonts icons _site/
+          mkdir -p _site/screener && cp screener/index.html _site/screener/
           if [ -f data/state.json ]; then cp data/state.json _site/data/; fi
       - uses: actions/upload-pages-artifact@v3
         with:
