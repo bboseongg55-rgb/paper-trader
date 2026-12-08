@@ -1,0 +1,143 @@
+/* ── 거래소 앱 (owner 2026-12-08 "AI티 나서 별로 → 바이낸스 앱처럼"): a crypto-exchange style terminal, always dark.
+   Panels of charcoal stacked on a darker page (the old grey bands become the gaps between panels), numbers in tabular
+   figures and heavier weights, labels small and quiet, one accent — exchange gold — for what is selected (tabs, period,
+   filters, the tab bar). Up/down follow the exchange convention (green up, red down) unless the viewer switches to the
+   Korean one (red up, blue down) with the 색 button in the title bar; the choice is remembered on this device. */
+:root, :root[data-theme="dark"], :root[data-theme="light"] {
+  --page: #0b0e12;          /* the page behind the panels */
+  --bg: #15191f;            /* a panel */
+  --band: #0b0e12;          /* gaps between panels (the old grey bands) */
+  --raise: #1e232b;         /* boxes, chips and pressed rows inside a panel */
+  --ink: #eaecef; --sub: #b0b8c4; --muted: #7c8695; --line: #232933;
+  --gold: #e9b824; --gold-ink: #15191f; --gold-soft: rgba(233, 184, 36, 0.14);
+  --up: #1fc488; --down: #f0475d; --up-soft: rgba(31, 196, 136, 0.13); --down-soft: rgba(240, 71, 93, 0.13);
+  --ok: #1fc488; --warn: #e9b824; --tag: #2b313b;
+  --board: #0b0e12; --board-ink: #eaecef; --board-mute: #7c8695; --board-up: var(--up); --board-down: var(--down); --board-line: #1a1f26;
+  --s1: #3b8cf0; --s2: #e9b824; --s3: #1fc488; --s4: #ef7a3a; --s5: #b07cf0; --s6: #34c3d6; --s7: #f0597a; --s-other: #5f6b7b; --s-cash: #2f3640;
+  color-scheme: dark;
+}
+:root[data-updown="kr"] { --up: #f0475d; --down: #3b8cf0; --up-soft: rgba(240, 71, 93, 0.13); --down-soft: rgba(59, 140, 240, 0.13); }
+html, body { background: var(--page); }
+body { font-size: 16px; letter-spacing: 0; }
+.wrap { background: var(--page); }
+main { background: var(--page); }
+section.view.on, .top { background: var(--bg); }
+.num, .hero-value, .kv b, .row .r, .hl .pl, .stm .v, .vt, .board .bv, .board .bc, .ainfo b, .sig b, .months b { font-variant-numeric: tabular-nums; }
+
+/* ticker strip */
+.board { border-bottom: 0; }
+.board ul { min-height: 54px; }
+.board li { padding: 8px 14px 9px; }
+.board li + li { border-left: 0; }
+.board .bn { font-size: 12px; font-weight: 500; }
+.board .bv { font-size: 15px; font-weight: 600; }
+.board .bc { font-size: 12px; font-weight: 600; }
+
+/* title bar */
+.top { border-bottom: 1px solid var(--line); padding-top: calc(12px + env(safe-area-inset-top)); padding-bottom: 12px; }
+.top h1 { font-size: 20px; font-weight: 700; }
+.live { font-size: 13px; }
+.live.on i { background: var(--up); box-shadow: 0 0 0 3px var(--up-soft); }
+.udbtn { flex: none; margin-left: 10px; height: 28px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--raise); color: var(--sub); font-size: 12px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.udbtn i { display: inline-block; width: 7px; height: 7px; border-radius: 2px; }
+.top .tr { display: flex; align-items: center; min-width: 0; }
+
+/* sections: panels separated by the page colour */
+.band { height: 8px; margin: 18px 0 4px; background: var(--page); }
+h2 { font-size: 17px; font-weight: 700; padding: 8px 16px 6px; }
+h2 .count { font-size: 14px; }
+.pad, .hero, .periods, .cmp { padding-left: 16px; padding-right: 16px; }
+
+/* the account figure */
+.hero { padding-top: 18px; }
+.hero-label { font-size: 13px; color: var(--muted); }
+.hero-value { font-size: 34px; font-weight: 700; letter-spacing: -0.02em; }
+.hero-change { font-size: 15px; font-weight: 600; }
+
+/* summary figures */
+.kv { margin: 14px 16px 0; border-top: 0; }
+.kv div { padding: 10px 0; border-bottom-color: var(--line); }
+.kv > div > span { font-size: 14px; color: var(--muted); }
+.kv b { font-size: 15px; font-weight: 600; }
+
+/* chart period: small labels, the chosen one in gold with a short gold bar under it */
+.periods { padding-top: 6px; border-bottom: 1px solid var(--line); }
+.periods button { min-height: 40px; font-size: 14px; font-weight: 500; color: var(--muted); border-bottom: 0; position: relative; }
+.periods button[aria-pressed="true"] { color: var(--ink); font-weight: 700; border-bottom: 0; }
+.periods button[aria-pressed="true"]::after { content: ""; position: absolute; left: 50%; bottom: 0; width: 18px; height: 3px; margin-left: -9px; border-radius: 2px; background: var(--gold); }
+.periods button:active { background: var(--raise); }
+.periods .ct[aria-pressed="true"] { color: var(--gold); }
+
+/* chips and filters: filled dark pills, the chosen one gold */
+.cmp button, .filters button { min-height: 32px; padding: 0 12px; border: 0; border-radius: 4px; background: var(--raise); color: var(--sub); font-size: 13px; font-weight: 600; }
+.cmp button[aria-pressed="true"], .filters button[aria-pressed="true"] { background: var(--gold-soft); color: var(--gold); box-shadow: none; }
+.cmp-label { font-size: 13px; }
+
+/* boxes inside panels */
+.note, .more, .aisum, .vrule, .resetline, .months div, .mac, .rules, ol.lflow li, .hwhy { background: var(--raise); border-radius: 6px; }
+.hl button.hn[aria-expanded="true"], .alloc li button[aria-pressed="true"] { background: var(--raise); }
+.aisum { margin: 4px 16px 0; }
+.aisum .h, .mac-head { font-size: 15px; }
+.aisum li, .vlist li { font-size: 14px; }
+.vlist svg { stroke: var(--gold); }
+.tag, .flag { font-size: 12px; line-height: 20px; border-radius: 3px; background: var(--raise); }
+.rules b.changed::after { background: var(--gold-soft); color: var(--gold); }
+.prio .rk { background: var(--gold); color: var(--gold-ink); }
+.abar .goal { background: var(--gold); }
+
+/* explanations: small and quiet, so the numbers lead */
+.expo .sb, .lnote, .stm-note, .cmp-note, .asrc, footer, .vits .vw, .prio .bd p, .why, .awhy, .vrule, .resetline, .note { font-size: 13px; line-height: 1.55; color: var(--muted); }
+.hwhy p { font-size: 14px; }
+
+/* holdings and fills: denser rows */
+.hl-head { padding: 6px 44px 6px 42px; font-size: 12px; font-weight: 500; }
+.hl button.hn { min-height: 56px; padding: 8px 12px 8px 16px; gap: 10px; }
+.hl .nm b, .hl .nm { font-size: 15px; }
+.hl .nm small { font-size: 12px; }
+.hl .pl b { font-size: 15px; font-weight: 600; }
+.hl .pl span { font-size: 12px; }
+.hl .dot { width: 8px; height: 8px; border-radius: 2px; }
+.hwhy { border-radius: 0; padding: 4px 16px 14px 34px; }
+.hwhy .lab { font-size: 12px; line-height: 20px; }
+.hgrid dt { font-size: 12px; }
+.hgrid dd { font-size: 14px; }
+.row { min-height: 56px; padding: 10px 16px; }
+.row .l b, .row .r b { font-size: 15px; }
+.row .l span, .row .r span { font-size: 12px; }
+.side { width: 40px; height: 22px; border-radius: 3px; font-size: 12px; box-shadow: none; }
+.side.buy, .side.sell { box-shadow: none; }
+.ainfo span { font-size: 13px; }
+.ainfo b { font-size: 14px; }
+.stm li > span:first-child { font-size: 14px; }
+.stm .v b { font-size: 15px; }
+.stm li.tot, .stm li.tot2 { border-top-color: var(--sub); }
+.stm li.tot2 { border-bottom-color: var(--sub); }
+.months b { font-size: 15px; }
+.months span { font-size: 12px; }
+.vits .vhd b, .prio .bd b, .mix .name { font-size: 15px; }
+.vt { font-size: 13px; }
+.vgrp, .sub-h, .grp, .yr { font-size: 13px; color: var(--muted); }
+details.fold { border-top: 8px solid var(--page); }
+details.fold > summary { min-height: 54px; padding: 14px 16px; }
+details.fold > summary b { font-size: 16px; }
+details.fold > summary span { font-size: 13px; }
+.donut .c span { font-size: 12px; }
+.hmix { font-size: 13px; }
+
+/* long how-to-read notes fold away under a small link */
+details.explain { margin: 12px 16px 0; }
+details.explain > summary { cursor: pointer; list-style: none; display: inline-flex; align-items: center; min-height: 36px; font-size: 13px; font-weight: 600; color: var(--sub); }
+details.explain > summary::-webkit-details-marker { display: none; }
+details.explain > summary::after { content: ""; width: 6px; height: 6px; margin-left: 8px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg) translateY(-2px); }
+details.explain[open] > summary::after { transform: rotate(-135deg); }
+details.explain p { margin: 4px 0 0; font-size: 13px; line-height: 1.6; color: var(--muted); }
+
+/* the tab bar: the chosen tab in gold */
+.tabbar { background: var(--bg); border-top: 1px solid var(--line); padding-top: 4px; }
+.tabbar a { font-size: 11px; font-weight: 500; color: var(--muted); padding: 5px 0; }
+.tabbar a svg { width: 22px; height: 22px; }
+.tabbar a[aria-current="page"] { color: var(--gold); font-weight: 600; }
+:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.sk { background: var(--raise); }
+@media (min-width: 700px) { .tabbar { border-left-color: var(--line); border-right-color: var(--line); } }
+@media (hover: hover) and (pointer: fine) { .row:hover, .hl button.hn:hover, details.fold > summary:hover, a.ain-r:hover { background: var(--raise); } }
