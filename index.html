@@ -604,8 +604,8 @@ ul.list > li + li { border-top: 1px solid var(--line); }
   const rcls = (v) => (v >= 0.00005 ? 'up' : v <= -0.00005 ? 'down' : '');      // for returns shown by pct()
   const WD = ['일', '월', '화', '수', '목', '금', '토'];
   const dLabel = (d) => `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일 (${WD[new Date(d + 'T12:00:00Z').getUTCDay()]})`;
-  const PB = { bo: '돌파', pb: '눌림목', dt: '단타', bd: '채권', hedge: '헷지', ch: '차트', cs: '차트 공매도', mo: '모멘텀', ea: '실적' };
-  const PB_LONG = { ea: '실적 서프라이즈 추세', mo: '모멘텀(12-1개월)', c_mr: '코인 평균회귀', c_mm: '코인 시장 조성', bo: '신고가 돌파', pb: '추세 눌림목', dt: '당일 단타', bd: '채권 추세', sb: '하락 돌파 공매도', hedge: '하락 대비 헷지', ch: '차트 저항 돌파', cs: '차트 지지 이탈 공매도', c_scalp: '코인 초단타', c_trend: '코인 추세', c_tok: '토큰 주식' };
+  const PB = { bo: '돌파', pb: '눌림목', dt: '단타', bd: '채권', hedge: '헷지', ch: '차트', cs: '차트 공매도', mo: '모멘텀', ea: '실적', rt: '돌파 눌림', lt: '장기 돌파' };
+  const PB_LONG = { rt: '저항선 돌파 뒤 눌림목', lt: '장기(2년) 저항선 돌파', ea: '실적 서프라이즈 추세', mo: '모멘텀(12-1개월)', c_mr: '코인 평균회귀', c_mm: '코인 시장 조성', bo: '신고가 돌파', pb: '추세 눌림목', dt: '당일 단타', bd: '채권 추세', sb: '하락 돌파 공매도', hedge: '하락 대비 헷지', ch: '차트 저항 돌파', cs: '차트 지지 이탈 공매도', c_scalp: '코인 초단타', c_trend: '코인 추세', c_tok: '토큰 주식' };
   // the stock book's hedge: the inverse S&P 500 or US Treasuries (kind), chosen each evening (engine.js hedge team)
   const HEDGE = { inv: { sym: 'SH', name: 'S&P 500 인버스(SH)', does: 'S&amp;P 500이 내리면 이익' }, bond: { sym: 'IEF', name: '미국 10년 국채', does: '국채값이 오르면 이익(주식과 반대로 움직일 때)' } };
   const hedgeOf = (h) => HEDGE[(h && h.kind) || 'inv'] || HEDGE.inv;
@@ -2123,7 +2123,7 @@ ul.list > li + li { border-top: 1px solid var(--line); }
     const vTag = (k) => (!VI ? matTag(k) : vOn(k) ? '<span class="tag ok">검증 통과</span>' : '<span class="tag">쉼</span>');
     const li = (nm, k, pnl, stat) => `<li><span class="name">${nm} ${vTag(k)}</span><span class="pnl ${cls(pnl)}">${sgnUsd(pnl)}</span><span class="stat">${stat}</span></li>`;
     const rowsM = [];
-    for (const k of ['mo', 'pb', 'ea', 'bd', 'bo', 'dt', 'ch', 'cs']) {
+    for (const k of ['mo', 'pb', 'ea', 'rt', 'lt', 'bd', 'bo', 'dt', 'ch', 'cs']) {
       const b = bp[k] || { n: 0, wins: 0, pnl: 0 }, held = (S.account.open || []).filter((p) => p.pb === k), open = held.reduce((t, p) => t + (p.pnl || 0), 0);
       if (!(VI ? vOn(k) : true) && !b.n && !held.length) continue;
       rowsM.push(li(PB_LONG[k] || k, k, b.pnl + open, `매도 ${b.n}건${b.n ? ` · 승률 ${Math.round((b.wins / b.n) * 100)}%` : ''}${held.length ? ` · 보유 ${held.length}종목(평가 ${sgnUsd(open)})` : ''}`));

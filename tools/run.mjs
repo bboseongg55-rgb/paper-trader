@@ -34,7 +34,7 @@ const L = Object.assign({}, live, { days });
 const capital = settings.capital || 100000, liveStart = settings.liveStart || '2026-11-17';
 // after the owner's reset the stock book holds only its own share (bookCapital); capital is the whole account's start.
 // quietDay: the book's first day is the last closed one, replayed without new trades so the account starts flat
-const bookCapital = settings.bookCapital || capital, QUIET = { bo: 0, pb: 0, dt: 0, sb: 0, bd: 0, ch: 0, cs: 0, mo: 0 };
+const bookCapital = settings.bookCapital || capital, QUIET = { bo: 0, pb: 0, dt: 0, sb: 0, bd: 0, ch: 0, cs: 0, mo: 0, ea: 0, rt: 0, lt: 0 };
 // leverage for the stock account: buying power up to 1.5 × its value (margin interest on what is borrowed); shorts need
 // 150% of their value set aside. Sizing still goes by the risk to each stop, so this is a ceiling, not a target
 // the owner's settings (2026-11-21): long entries in every market phase (regimeLevel 0: the S&P 500's trend no longer

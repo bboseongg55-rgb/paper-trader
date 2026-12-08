@@ -139,6 +139,13 @@ export function stockChecks(E, D, toI) {
     const tr = (r.trades || []).filter((x) => x.pb === k && Number.isFinite(x.R)).map((x) => ({ at: x.exitDate, R: x.R, pnl: x.pnl }));
     out.push(item(k, 'stock', NAMES[k][0], NAMES[k][1], `${a}~${b} 일봉, ${D.S.length}종목${a < '2024' ? '(2024년 전에는 그때 S&P 500에 들어 있던 종목만 매수)' : ''}`, judge(tr, a, b)));
   }
+  // (owner 2026-12-07) two more chart buys, run as the chart method with another trigger: the pullback after a resistance
+  // break, and the break of a two-year resistance
+  for (const [k, mode, name] of [['rt', 'retest', '저항선 돌파 뒤 눌림목'], ['lt', 'long', '장기(2년) 저항선 돌파']]) {
+    const r = E.simulate(D, Object.assign({}, base, { only: 'ch', chartMode: mode, brakes: false }));
+    const tr = (r.trades || []).filter((x) => x.pb === 'ch' && Number.isFinite(x.R)).map((x) => ({ at: x.exitDate, R: x.R, pnl: x.pnl }));
+    out.push(item(k, 'stock', name, 'breakout', `${a}~${b} 일봉, ${D.S.length}종목`, judge(tr, a, b)));
+  }
   return out;
 }
 // the verified stock methods together: does an overlay help in both halves? (Sharpe ratio of the daily account value)

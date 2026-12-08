@@ -259,7 +259,7 @@
         why: x.pass ? (x.all ? `검증 통과: ${x.all.n}건 평균 ${fmtR(x.all.avgR)}, 손익 $${Math.round(x.all.pnl).toLocaleString('en-US')} (전반 ${fmtR(x.h1.avgR)} · 후반 ${fmtR(x.h2.avgR)})` : `검증 통과: ${x.why}`)
           : `매매 안 함: ${x.why}${x.all ? ` (${x.all.n}건 평균 ${fmtR(x.all.avgR)}, 손익 $${Math.round(x.all.pnl).toLocaleString('en-US')})` : ''}` }));
     const on = items.filter((x) => x.on);
-    const C1 = Object.fromEntries(['bo', 'pb', 'dt', 'bd', 'sb', 'ch', 'cs', 'mo'].map((k) => [k, A.stock.includes(k) ? 1 : 0]));
+    const C1 = Object.fromEntries(['bo', 'pb', 'dt', 'bd', 'sb', 'ch', 'cs', 'mo', 'ea', 'rt', 'lt'].map((k) => [k, A.stock.includes(k) ? 1 : 0]));
     const h24 = { trend: 1, scalp: 1, arb: 1, tok: 1, tokSmall: 1, mr: 1, mm: 1 };
     const opt = { base: false, credit: false, callCredit: false, wheel: false, hedge: false, longOpt: false, nakedCall: false, ratio: false, bear: false, off: false, hedgeOff: '옵션은 검증 전이라 쓰지 않습니다' };
     return Object.assign(out, {

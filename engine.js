@@ -128,7 +128,7 @@
     //   consensus by guardSurp % or more and fell guardEar or more below the S&P 500
     earn: { surpMin: 5, nMin: 2, earMin: 0.03, stopK: 3, hold: 63, preDays: 8, postDays: 3, guardSurp: -5, guardEar: -0.03 },
   };
-  const PB_NAME = { bo: '신고가 돌파', pb: '추세 눌림목', dt: '당일 단타', bd: '채권 추세', sb: '하락 돌파 공매도', ch: '차트 저항 돌파', cs: '차트 지지 이탈 공매도', mo: '모멘텀(12-1개월)', ea: '실적 서프라이즈 추세' };
+  const PB_NAME = { bo: '신고가 돌파', pb: '추세 눌림목', dt: '당일 단타', bd: '채권 추세', sb: '하락 돌파 공매도', ch: '차트 저항 돌파', cs: '차트 지지 이탈 공매도', mo: '모멘텀(12-1개월)', ea: '실적 서프라이즈 추세', rt: '저항선 돌파 뒤 눌림목', lt: '장기 저항선 돌파' };
   // the four teams and the rules each one owns
   const TEAMS = { select: '종목선정팀', entry: '매수팀', exit: '매도팀', risk: '리스크·헷지팀' };
   const TEAM_OF = { rsMin: 'select', pbRsMin: 'select', dtRsMin: 'select', boLookback: 'select', pbRsi: 'entry', dtMinUp: 'entry',
@@ -443,11 +443,12 @@
   // broken downward, confirmed), X a support broken (a held long is sold), Y a resistance broken (a short bought back)
   function chartAux(D) {
     if (D._ch) return D._ch;
-    const T = D.dates.length, K = FIXED.chart, k = K.k, out = { L: [], S: [], X: [], Y: [] };
+    const T = D.dates.length, K = FIXED.chart, k = K.k, out = { L: [], S: [], X: [], Y: [], R: [], LT: [] };
     const emaA = (src, n) => { const o = new Float64Array(T).fill(NaN), a = 2 / (n + 1); let e = NaN; for (let t = 0; t < T; t++) { const v = src[t]; if (isNum(v)) e = isNum(e) ? e + a * (v - e) : v; o[t] = e; } return o; };
     for (const x of D.S) {
-      const L = new Map(), S = new Map(), X = new Map(), Y = new Map();
-      out.L.push(L); out.S.push(S); out.X.push(X); out.Y.push(Y);
+      const L = new Map(), S = new Map(), X = new Map(), Y = new Map(), R = new Map(), LT = new Map();
+      out.L.push(L); out.S.push(S); out.X.push(X); out.Y.push(Y); out.R.push(R); out.LT.push(LT);
+      let brk = null, la2 = 0;   // the last resistance break (for the pullback after it), the long window's pointer
       if (x.kind === 'bond' || !x.vol || !x.sma50) continue;
       const c = x.c, f = new Float64Array(T); let lastV = NaN;
       for (let t = 0; t < T; t++) { if (isNum(c[t])) lastV = c[t]; f[t] = lastV; }
@@ -489,10 +490,27 @@
         const p0 = f[t - 1], p1 = c[t], v = x.vol[t];
         if (!isNum(p1) || !isNum(p0) || !isNum(v) || v <= 0 || p1 === p0) continue;
         const atr = v * p1, tol = Math.max(K.tolK * atr, 0.004 * p1), dates = (z) => z.at.map((i) => D.dates[i]);
+        // (owner 2026-12-07) pullback after a resistance break: 2 to 15 days after the break the price came back to within
+        // half a day's range of the old resistance, held above its bottom and closed up — the old ceiling now a floor
+        if (brk && t - brk.t > 15) brk = null;
+        if (brk && t - brk.t >= 2 && p1 > p0 && f[t - 1] <= brk.top + 0.5 * atr && p1 >= brk.bot && p1 > x.sma50[t] && isNum(x.sma50[t])) {
+          R.set(t, { lvl: brk.lvl, top: brk.top, bot: brk.bot, n: brk.n, at: brk.at, tgt: brk.tgt, rsi: rsi[t] }); brk = null;
+        }
+        // (owner 2026-12-07) long-term resistance: levels from the pivots of the last two years (504 days), touched twice or
+        // more, broken by a close, with the same RSI, MACD and 50-day checks as the short break
+        if (p1 > p0 && t >= 504) {
+          while (la2 < PH.length && PH[la2] < t - 504) la2++;
+          const zl = zones(PH, la2, hb, tol), z2 = zl.filter((q) => q.top >= p0 && q.top < p1 && t - q.last >= 60).sort((u, w) => w.top - u.top)[0], r2 = rsi[t];
+          if (z2 && p1 - z2.top <= K.extK * atr && r2 >= K.rsiL[0] && r2 <= K.rsiL[1] && mac[t] > sgl[t] && p1 > x.sma50[t]) {
+            const up2 = zl.filter((q) => q.lvl > p1).sort((u, w) => u.lvl - w.lvl)[0];
+            LT.set(t, { lvl: z2.lvl, top: z2.top, bot: z2.bot, n: z2.n, at: dates(z2), tgt: up2 ? up2.lvl : null, rsi: r2 });
+          }
+        }
         if (p1 > p0) {
           const zs = zones(PH, ha, hb, tol), z = zs.filter((q) => t - q.last <= K.recent && q.top >= p0 && q.top < p1).sort((u, w) => w.top - u.top)[0];
           if (!z) continue;
           Y.set(t, { lvl: z.lvl, n: z.n });
+          { const upz = zs.filter((q) => q.lvl > p1).sort((u, w) => u.lvl - w.lvl)[0]; brk = { t, lvl: z.lvl, top: z.top, bot: z.bot, n: z.n, at: dates(z), tgt: upz ? upz.lvl : null }; }
           const r = rsi[t];
           if (p1 - z.top > K.extK * atr || !(r >= K.rsiL[0] && r <= K.rsiL[1]) || !(mac[t] > sgl[t]) || !(p1 > x.sma50[t])) continue;
           const up = zs.filter((q) => q.lvl > p1).sort((u, w) => u.lvl - w.lvl)[0];
@@ -605,7 +623,7 @@
     let hedgeTilt = false, hedgeNow = null;          // defensive mode (new buys lean to defensive sectors), the last decision
     const hedgeFlex = opts.hedgeFlex != null ? opts.hedgeFlex : FIXED.hedgeFlex, DEFSEC = new Set(FIXED.defSecs);
     const chartOn = opts.chart != null ? opts.chart : FIXED.chart.on, chartExit = opts.chartExit != null ? opts.chartExit : FIXED.chart.exit;
-    const CH = chartOn || chartExit ? chartAux(D) : null, CK = FIXED.chart, LONGS = ['bo', 'pb', 'ch', 'mo', 'ea'];
+    const CH = chartOn || chartExit ? chartAux(D) : null, CHL = CH ? (opts.chartMode === 'retest' ? CH.R : opts.chartMode === 'long' ? CH.LT : CH.L) : null, CK = FIXED.chart, LONGS = ['bo', 'pb', 'ch', 'mo', 'ea', 'rt', 'lt'], CHB = new Set(['ch', 'rt', 'lt']);
     const momOn = opts.mom != null ? opts.mom : FIXED.mom.on, MK = FIXED.mom;
     // earnings reports: the ea method, the pullback filter and the guard (each only where the checks kept it)
     const EA = earnAux(D), EK = FIXED.earn, earnFilter = !!opts.earnFilter && !!EA, earnGuard = !!opts.earnGuard && !!EA;
@@ -624,9 +642,9 @@
     // rest do not open new trades and the methods are not ranked against each other; each verified one keeps full risk
     const allow = Array.isArray(opts.allow) ? opts.allow : null;
     const can = (k) => (!only || only === k) && (!allow || allow.includes(k));
-    const scores = Object.assign({ bo: 0, pb: 0, dt: 0, sb: 0, ch: 0, cs: 0, mo: 0, ea: 0 }, (BS ? BS.scores : opts.scores) || {});
+    const scores = Object.assign({ bo: 0, pb: 0, dt: 0, sb: 0, ch: 0, cs: 0, mo: 0, ea: 0, rt: 0, lt: 0 }, (BS ? BS.scores : opts.scores) || {});
     // share of the normal 1-trade risk each playbook may use, set by the strategy tournament
-    let M = allow ? Object.fromEntries(['bo', 'pb', 'dt', 'bd', 'sb', 'ch', 'cs', 'mo', 'ea'].map((k) => [k, allow.includes(k) ? 1 : 0]))
+    let M = allow ? Object.fromEntries(['bo', 'pb', 'dt', 'bd', 'sb', 'ch', 'cs', 'mo', 'ea', 'rt', 'lt'].map((k) => [k, allow.includes(k) ? 1 : 0]))
       : Object.assign({ bo: 1, pb: 1, dt: FIXED.selectTrialM, bd: FIXED.selectTrialM, ch: FIXED.selectTrialM, mo: FIXED.selectTrialM, ea: FIXED.selectTrialM }, (BS ? BS.M : opts.mults) || {});   // shorts (sb): a fixed quarter, outside the tournament
     // the allocator's tilt for each method on each day (data/alloc.json), the same in every replay of that day
     let tiltNow = null;
@@ -742,7 +760,7 @@
         const isGap = tr.R <= -1.5;
         const isMkt = tr.pb !== 'bd' && tr.R <= -0.8 && tr.idx <= -0.03;
         if (tr.pb === 'bo') push(ev.fake, isFake, 12); else if (tr.pb === 'pb') push(ev.pb, tr.R < 0, 12);
-        else if (tr.pb !== 'ch' && tr.pb !== 'cs' && tr.pb !== 'mo' && tr.pb !== 'ea') { push(ev.dtq, dtQuick, 10); push(ev.dtf, dtFade, 10); }
+        else if (!CHB.has(tr.pb) && tr.pb !== 'cs' && tr.pb !== 'mo' && tr.pb !== 'ea') { push(ev.dtq, dtQuick, 10); push(ev.dtf, dtFade, 10); }
         push(ev.gap, isGap, 20);
         if (isMkt) ev.mkt.push(t);
         const diag = [], chg = [], evid = [];
@@ -978,12 +996,12 @@
         else if (p.pb === 'pb' && px > x.sma5[t] && t > p.t0 && !(asymOn && p.mfeR >= AS.pbRunR)) reason = '반등 청산';
         else if (p.pb === 'pb' && t - p.t0 >= P.timeStop_pb && !(asymOn && p.mfeR >= AS.pbRunR)) reason = '시간 청산';
         else if (p.pb === 'bo' && t - p.t0 >= P.timeStop_bo && p.mfeR < 0.5) reason = '시간 손절';
-        else if (p.pb === 'ch' && !asymOn && p.tgt != null && px >= p.tgt) reason = '목표가(다음 저항선) 도달';
-        else if (p.pb === 'ch' && t - p.t0 >= CK.timeStop && p.mfeR < 0.5) reason = '시간 손절';
+        else if (CHB.has(p.pb) && !asymOn && p.tgt != null && px >= p.tgt) reason = '목표가(다음 저항선) 도달';
+        else if (CHB.has(p.pb) && t - p.t0 >= CK.timeStop && p.mfeR < 0.5) reason = '시간 손절';
         else if (chartExit && p.pb !== 'bd' && t > p.t0 && CH.X[p.i].has(t)) reason = `차트 매도: 지지선 $${round(CH.X[p.i].get(t).lvl, 2)} 이탈`;
         if (reason) { closedToday.push(closeTrade(p, t, px, reason)); continue; }
         if (p.pb === 'bd') p.stop = Math.max(p.stop, p.maxC - P.stopK_bd * p.atr);
-        if (p.pb === 'ch' && p.mfeR >= 1) p.stop = Math.max(p.stop, p.maxC - (asymOn && p.mfeR >= AS.longHoldFromR ? P.trailK + P.holdK : P.trailK) * p.atr);   // the chart buy trails once it is +1R
+        if (CHB.has(p.pb) && p.mfeR >= 1) p.stop = Math.max(p.stop, p.maxC - (asymOn && p.mfeR >= AS.longHoldFromR ? P.trailK + P.holdK : P.trailK) * p.atr);   // the chart buy trails once it is +1R
         if (asymOn && p.pb === 'pb' && p.mfeR >= AS.pbRunR) p.stop = Math.max(p.stop, p.maxC - P.trailK * p.atr);   // a pullback buy that ran: trail, ride it
         if ((p.pb === 'mo' || p.pb === 'ea') && p.mfeR >= 1) p.stop = Math.max(p.stop, p.maxC - (p.mfeR >= AS.longHoldFromR ? P.trailK + P.holdK : P.trailK) * p.atr);   // momentum and the earnings buys ride their winners
         if (p.pb === 'bo') {   // trailing stop moves up only; wider once the trade has made +3R (+2R with asym), to ride the trend
@@ -1127,7 +1145,13 @@
           if (eg && isNum(eg.surp) && eg.surp >= EK.surpMin && eg.n >= EK.nMin && eg.ear >= EK.earMin) { cands.push({ i, pb: 'ea', score: 101 + eg.ear, ea: eg }); continue; }
           if (isBo) { if (can('bo')) cands.push({ i, pb: 'bo', score: x.rs[t] + 0.5 }); }
           else if (isPb) { if (can('pb') && !(earnFilter && nearReport(i, t))) cands.push({ i, pb: 'pb', score: x.rs[t] }); }
-          else if (chartOn && can('ch')) { const g = CH.L[i].get(t); if (g && isNum(x.rs[t])) cands.push({ i, pb: 'ch', score: x.rs[t] + 0.25, ch: g }); }
+          else if (chartOn && isNum(x.rs[t])) {
+            // the chart buys: a fresh resistance break, (owner 2026-12-07) the pullback after one, and the break of a two-year resistance
+            const g = can('ch') ? CHL[i].get(t) : null, gr = can('rt') ? CH.R[i].get(t) : null, gl = can('lt') ? CH.LT[i].get(t) : null;
+            if (g) cands.push({ i, pb: 'ch', score: x.rs[t] + 0.25, ch: g });
+            else if (gl) cands.push({ i, pb: 'lt', score: x.rs[t] + 0.3, ch: gl });
+            else if (gr) cands.push({ i, pb: 'rt', score: x.rs[t] + 0.2, ch: gr });
+          }
         }
         cands.sort((a, b) => b.score - a.score);
         let opened = 0;
@@ -1144,10 +1168,10 @@
           const atr = x.vol[t] * c;
           const fill = c * (1 + FIXED.slip);
           const k = cd.pb === 'bo' ? P.stopK_bo : cd.pb === 'ea' ? EK.stopK : P.stopK_pb;
-          const stop = cd.pb === 'ch' ? Math.min(fill - CK.stopMin * atr, Math.max(fill - CK.stopMax * atr, cd.ch.bot - CK.stopPad * atr)) : fill - k * atr;
+          const stop = CHB.has(cd.pb) ? Math.min(fill - CK.stopMin * atr, Math.max(fill - CK.stopMax * atr, cd.ch.bot - CK.stopPad * atr)) : fill - k * atr;
           const perShare = fill - stop;
-          if (cd.pb === 'ch' && cd.ch.tgt != null && cd.ch.tgt - fill < CK.minRoom * perShare) { sig.why = `머리 위 다음 저항선(${round(cd.ch.tgt, 2)})이 ${CK.minRoom}R 안쪽이라 쉼`; continue; }
-          const tgt = cd.pb === 'ch' ? (cd.ch.tgt != null ? cd.ch.tgt : fill + CK.tgtR * perShare) : null;
+          if (CHB.has(cd.pb) && cd.ch.tgt != null && cd.ch.tgt - fill < CK.minRoom * perShare) { sig.why = `머리 위 다음 저항선(${round(cd.ch.tgt, 2)})이 ${CK.minRoom}R 안쪽이라 쉼`; continue; }
+          const tgt = CHB.has(cd.pb) ? (cd.ch.tgt != null ? cd.ch.tgt : fill + CK.tgtR * perShare) : null;
           const risk = eq * FIXED.riskPct * mult * riskMul(cd.pb) * (hedgeTilt ? (DEFSEC.has(x.sec) ? FIXED.defUp : FIXED.defDown) : 1);
           let qty = Math.floor(risk / perShare);
           qty = Math.min(qty, Math.floor((P.maxPosW * eq) / fill), Math.floor(bpow(eq) / fill));
@@ -1157,7 +1181,7 @@
           cash -= qty * fill + feeIn;
           heat += qty * perShare;
           const why = cd.pb === 'bo' ? `${highTxt(x.dom[t])} 돌파(기준 ${P.boLookback}일) · 상대강도 상위 ${Math.max(1, 100 - x.rs[t])}% · 50일선이 200일선 위인 상승 추세`
-            : cd.pb === 'ch' ? `차트: ${cd.ch.n}번 막힌 저항선 $${round(cd.ch.lvl, 2)}(${cd.ch.at.map((d) => +d.slice(5, 7) + '/' + +d.slice(8, 10)).join('·')})을 종가로 돌파 · RSI(14) ${cd.ch.rsi.toFixed(0)} · MACD가 신호선 위 · 50일선 위 · ${asymOn ? (cd.ch.tgt != null ? `다음 저항선 $${round(tgt, 2)} · 이익은 추적 손절로 길게` : '이익은 추적 손절로 길게') : `목표 ${cd.ch.tgt != null ? `다음 저항선 $${round(tgt, 2)}` : `$${round(tgt, 2)}(${CK.tgtR}R)`}`}`
+            : CHB.has(cd.pb) ? `${cd.pb === 'rt' ? '저항선 돌파 뒤 눌림목: ' : cd.pb === 'lt' ? '장기 저항선(2년): ' : '차트: '}${cd.ch.n}번 막힌 저항선 $${round(cd.ch.lvl, 2)}(${cd.ch.at.map((d) => +d.slice(5, 7) + '/' + +d.slice(8, 10)).join('·')})${cd.pb === 'rt' ? '을 돌파한 뒤 그 선까지 되돌렸다가 반등' : '을 종가로 돌파'} · RSI(14) ${cd.ch.rsi.toFixed(0)} · MACD가 신호선 위 · 50일선 위 · ${asymOn ? (cd.ch.tgt != null ? `다음 저항선 $${round(tgt, 2)} · 이익은 추적 손절로 길게` : '이익은 추적 손절로 길게') : `목표 ${cd.ch.tgt != null ? `다음 저항선 $${round(tgt, 2)}` : `$${round(tgt, 2)}(${CK.tgtR}R)`}`}`
             : cd.pb === 'ea' ? `실적 서프라이즈: ${cd.ea.d.slice(5, 7)}/${cd.ea.d.slice(8, 10)} 발표 EPS ${cd.ea.eps} vs 예상 ${cd.ea.fc}(${cd.ea.surp >= 0 ? '+' : ''}${cd.ea.surp.toFixed(1)}%, 애널리스트 ${cd.ea.n}명) · 발표 앞뒤 2일 S&P 500보다 +${(cd.ea.ear * 100).toFixed(1)}% · ${EK.hold}거래일 보유`
             : `상승 추세(200일선 위) 속 짧은 하락: 2일 RSI ${x.rsi2[t].toFixed(1)}(기준 ${P.pbRsi} 미만) · 상대강도 상위 ${Math.max(1, 100 - x.rs[t])}%`;
           positions.push(Object.assign({ id: ++idSeq, i: cd.i, pb: cd.pb, t0: t, et: (D.times && D.times[t]) || null, fill, qty, stop, stop0: stop, R1: perShare, atr, maxC: c, mfeR: 0, miss: 0, feeIn, why, ctx: ctxAt(t) }, cd.pb === 'ch' ? { tgt, lvl: cd.ch.lvl } : {}));
