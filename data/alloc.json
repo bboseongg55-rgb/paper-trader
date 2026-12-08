@@ -15,7 +15,7 @@
    ],
    "off": true
   },
-  "headline": "검증을 통과한 9가지만 매매 · 나머지 19가지는 증명될 때까지 쉼",
+  "headline": "검증을 통과한 9가지만 매매 · 나머지 20가지는 증명될 때까지 쉼",
   "items": [
    {
     "k": "bo",
@@ -386,6 +386,22 @@
     "why": "매매 안 함: 검증된 방법과 함께 돌리면 전반·후반 중 한쪽 이상에서 샤프 지수가 나빠짐"
    },
    {
+    "k": "journal",
+    "book": "stock",
+    "part": "주식·채권",
+    "name": "매매 일지 반영(같은 조건의 지난 매매 성적으로 비중 조절)",
+    "family": "overlay",
+    "on": false,
+    "w": 0,
+    "rank": null,
+    "lean": "쉼",
+    "untested": false,
+    "reason": "전반·후반 중 한쪽 이상에서 샤프 지수가 나아지지 않음(0.94→0.74, 0.53→0.28)",
+    "stat": null,
+    "data": "2010-03-23~2026-12-07",
+    "why": "매매 안 함: 전반·후반 중 한쪽 이상에서 샤프 지수가 나아지지 않음(0.94→0.74, 0.53→0.28)"
+   },
+   {
     "k": "cta",
     "book": "deriv",
     "part": "선물·금리",
@@ -444,9 +460,9 @@
       "avgR": 0.095,
       "pnl": 31330
      },
-     "split": "2008-08-04"
+     "split": "2008-08-05"
     },
-    "data": "1990-04-03~2026-12-07 미국 국채 금리(FRED·일봉)",
+    "data": "1990-04-03~2026-12-08 미국 국채 금리(FRED·일봉)",
     "why": "검증 통과: 120건 평균 +0.20R, 손익 $121,062 (전반 +0.33R · 후반 +0.10R)"
    },
    {
@@ -889,11 +905,11 @@
       "avgR": 0.086
      },
      "cs": {
-      "n": 7,
+      "n": 8,
       "live": 0,
-      "w": 7,
-      "pnl": -10104,
-      "avgR": -0.224
+      "w": 8,
+      "pnl": -9818,
+      "avgR": -0.161
      },
      "sb": {
       "n": 51,
@@ -1186,9 +1202,10 @@
    "brakes": "emergency",
    "hedge": false,
    "earnFilter": true,
-   "earnGuard": false
+   "earnGuard": false,
+   "journal": false
   },
-  "verSig": "{\"stock\":[\"pb\",\"mo\",\"ea\",\"rt\",\"lt\"],\"deriv\":[\"cta\",\"curve\",\"basis\"],\"crypto\":[\"basis\"]}|{\"lev\":1,\"brakes\":\"emergency\",\"hedge\":false,\"earnFilter\":true,\"earnGuard\":false}"
+  "verSig": "{\"stock\":[\"pb\",\"mo\",\"ea\",\"rt\",\"lt\"],\"deriv\":[\"cta\",\"curve\",\"basis\"],\"crypto\":[\"basis\"]}|{\"lev\":1,\"brakes\":\"emergency\",\"hedge\":false,\"earnFilter\":true,\"earnGuard\":false,\"journal\":false}"
  },
  "tilts": [
   {
@@ -1433,7 +1450,7 @@
    "date": "2026-12-07",
    "key": "off",
    "label": "위험 회피(시황 악화)",
-   "headline": "검증을 통과한 9가지만 매매 · 나머지 19가지는 증명될 때까지 쉼",
+   "headline": "검증을 통과한 9가지만 매매 · 나머지 20가지는 증명될 때까지 쉼",
    "target": {
     "core": 0.55,
     "deriv": 0.15,
