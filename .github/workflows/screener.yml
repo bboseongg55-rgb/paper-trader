@@ -1,0 +1,76 @@
+# 차트 스크리너 (screener/): collects prices for about 1,000 large stocks in the US, Korea, Japan and Taiwan from free
+# public sources (Yahoo Finance, then Stooq / the Taiwan Stock Exchange's open API as backups) and scores each chart.
+#   - every 30 minutes while a market is open: the last 5 days for that market's stocks (today's live bar included)
+#   - Saturday: 2 years of history for every stock, and on the first Saturday of the month the stock lists are rebuilt
+# The data is not kept on main: each run replaces the single commit on the `screener-data` branch, so 20+ MB of chart
+# files never pile up in the history. The page (screener/index.html) reads that branch directly.
+name: screener
+on:
+  schedule:
+    - cron: '7,37 0-7 * * 1-5'     # Korea, Japan, Taiwan sessions (09:00-15:30 KST / 09:00-13:30 Taipei)
+    - cron: '22,52 13-21 * * 1-5'  # US session and the close
+    - cron: '12 2 * * 6'           # weekly full rebuild
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'update (last 5 days) or full (2 years, all stocks)'
+        default: full
+      markets:
+        description: 'US,KR,JP,TW'
+        default: US,KR,JP,TW
+permissions:
+  contents: write
+concurrency:
+  group: screener
+  cancel-in-progress: false
+jobs:
+  screen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Fetch the previous data
+        run: |
+          mkdir -p sdata
+          if git fetch -q --depth=1 origin screener-data 2>/dev/null; then
+            git --work-tree=sdata checkout FETCH_HEAD -- . && git reset -q
+          fi
+          ls sdata | head
+      - name: Choose what to run
+        run: |
+          H=$(date -u +%H); D=$(date -u +%d); W=$(date -u +%u)
+          MODE="${{ github.event.inputs.mode }}"; MK="${{ github.event.inputs.markets }}"
+          if [ -z "$MODE" ]; then
+            if [ "$W" = 6 ]; then MODE=full; MK=US,KR,JP,TW
+            elif [ "$H" -lt 12 ]; then MODE=update; MK=KR,JP,TW
+            else MODE=update; MK=US; fi
+          fi
+          UNI=no
+          if [ ! -f sdata/universe.json ] || { [ "$W" = 6 ] && [ "$D" -le 7 ]; }; then UNI=yes; fi
+          echo "MODE=$MODE MK=$MK UNI=$UNI"
+          { echo "MODE=$MODE"; echo "MK=$MK"; echo "UNI=$UNI"; } >> "$GITHUB_ENV"
+      - name: Rebuild the stock lists
+        if: env.UNI == 'yes'
+        run: node screener/universe.mjs
+        env:
+          SCREENER_DATA: ${{ github.workspace }}/sdata
+      - name: Collect prices and score charts
+        run: node screener/build.mjs "$MODE" "$MK"
+        env:
+          SCREENER_DATA: ${{ github.workspace }}/sdata
+      - name: Publish to the screener-data branch (one commit, replaced each run)
+        run: |
+          cd sdata
+          git init -q -b screener-data
+          git config user.name "paper-trader-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "screener data $(date -u '+%F %H:%M') UTC ($MODE $MK)"
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          for i in 1 2 3; do git push -q -f origin screener-data && exit 0; sleep 5; done
+          exit 1
+        env:
+          GH_TOKEN: ${{ github.token }}

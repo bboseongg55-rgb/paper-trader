@@ -1,3 +1,6 @@
 data/today.json
 _site/
 node_modules/
+
+# screener data is published to the screener-data branch, not main
+screener/data/
