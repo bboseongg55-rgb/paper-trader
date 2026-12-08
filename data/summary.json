@@ -1,108 +1,101 @@
 {
- "built": "2026-12-08T20:45:25.808Z",
+ "built": "2026-12-08T20:53:10.250Z",
  "asOf": {
   "date": "2026-12-08",
-  "time": "15:45",
-  "prov": true
+  "time": "15:50",
+  "prov": false
  },
  "regime": "하락 추세 (200일선 아래)",
  "account": {
   "equity": {
    "date": "2026-12-08",
-   "eq": 536663.78,
-   "cash": 139719.52,
+   "eq": 535935.83,
+   "cash": 30601.01,
    "hedge": 0,
-   "n": 8,
-   "dd": 0.0128,
-   "bench": 555408.92,
-   "time": "15:45",
-   "prov": true
+   "n": 9,
+   "dd": 0.0141,
+   "bench": 555066.28,
+   "time": "15:50"
   },
-  "ret": -0.024247672727272684,
-  "bench": 0.009834400000000132,
-  "trades": 5,
-  "fees": 6.79,
+  "ret": -0.02557121818181829,
+  "bench": 0.009211418181818143,
+  "trades": 7,
+  "fees": 8.48,
   "open": [
    {
     "sym": "MPC",
     "qty": 119,
     "entry": 360.46,
-    "price": 363.86,
+    "price": 363.32,
     "stop": 326.04,
-    "pnl": 404.59
+    "pnl": 340.33
    },
    {
     "sym": "PSX",
     "qty": 230,
     "entry": 242.87,
-    "price": 247.93,
+    "price": 247.71,
     "stop": 224.99,
-    "pnl": 1163.2
+    "pnl": 1112.6
    },
    {
     "sym": "VLO",
     "qty": 146,
     "entry": 327.81,
-    "price": 346.95,
+    "price": 346.85,
     "stop": 329.05,
-    "pnl": 2794.81
+    "pnl": 2780.21
    },
    {
     "sym": "RVMD",
     "qty": 177,
     "entry": 174.77,
-    "price": 176.54,
+    "price": 175.98,
     "stop": 151.52,
-    "pnl": 312.48
+    "pnl": 213.36
    },
    {
     "sym": "SN",
     "qty": 216,
     "entry": 235.76,
-    "price": 255.46,
+    "price": 255.37,
     "stop": 244.88,
-    "pnl": 4256.17
+    "pnl": 4236.73
    },
    {
     "sym": "VTRS",
     "qty": 3819,
     "entry": 20.21,
-    "price": 20.39,
+    "price": 20.35,
     "stop": 19.13,
-    "pnl": 686.68
+    "pnl": 533.92
    },
    {
-    "sym": "TEAM",
-    "qty": 267,
-    "entry": 140.88,
-    "price": 139.91,
-    "stop": 125.17,
-    "pnl": -259.19
+    "sym": "U",
+    "qty": 1538,
+    "entry": 52.27,
+    "price": 52.22,
+    "stop": 50.62,
+    "pnl": -80.31
    },
    {
-    "sym": "CTAS",
-    "qty": 200,
-    "entry": 218.15,
-    "price": 221.57,
-    "stop": 212.56,
-    "pnl": 684.41
+    "sym": "NET",
+    "qty": 135,
+    "entry": 378.19,
+    "price": 377.81,
+    "stop": 348.62,
+    "pnl": -51
+   },
+   {
+    "sym": "RBRK",
+    "qty": 495,
+    "entry": 119.6,
+    "price": 119.48,
+    "stop": 111.49,
+    "pnl": -59.14
    }
   ],
   "lastTrades": [
-   {
-    "sym": "VLTO",
-    "exit": "2026-12-02",
-    "R": 0.82,
-    "pnl": 1671.25,
-    "reason": "반등 청산"
-   },
-   {
-    "sym": "CTAS",
-    "exit": "2026-12-03",
-    "R": -1.44,
-    "pnl": -3207.3,
-    "reason": "손절, 장중 10:26"
-   },
    {
     "sym": "MDT",
     "exit": "2026-12-04",
@@ -123,6 +116,20 @@
     "R": 0.54,
     "pnl": 866.3,
     "reason": "반등 청산"
+   },
+   {
+    "sym": "TEAM",
+    "exit": "2026-12-08",
+    "R": -0.08,
+    "pnl": -350.66,
+    "reason": "반등 청산"
+   },
+   {
+    "sym": "CTAS",
+    "exit": "2026-12-08",
+    "R": 0.57,
+    "pnl": 639.18,
+    "reason": "반등 청산"
    }
   ],
   "lastChanges": [
@@ -135,67 +142,67 @@
  },
  "signals": [
   {
-   "sym": "REGN",
-   "pb": "bo",
-   "taken": false,
-   "why": "장 마감 무렵 다시 판단"
-  },
-  {
    "sym": "U",
    "pb": "rt",
-   "taken": false,
-   "why": "장 마감 무렵 다시 판단"
-  },
-  {
-   "sym": "RBRK",
-   "pb": "ch",
-   "taken": false,
-   "why": "장 마감 무렵 다시 판단"
+   "taken": true,
+   "why": ""
   },
   {
    "sym": "NET",
    "pb": "rt",
-   "taken": false,
-   "why": "장 마감 무렵 다시 판단"
+   "taken": true,
+   "why": ""
   },
   {
-   "sym": "RBLX",
-   "pb": "bo",
-   "taken": false,
-   "why": "장 마감 무렵 다시 판단"
+   "sym": "RBRK",
+   "pb": "rt",
+   "taken": true,
+   "why": ""
   },
   {
-   "sym": "IBN",
-   "pb": "bo",
+   "sym": "GPN",
+   "pb": "rt",
    "taken": false,
-   "why": "장 마감 무렵 다시 판단"
+   "why": "하루 신규 3종목 한도"
   },
   {
-   "sym": "PTC",
-   "pb": "bo",
+   "sym": "PLTR",
+   "pb": "rt",
    "taken": false,
-   "why": "장 마감 무렵 다시 판단"
+   "why": "하루 신규 3종목 한도"
   },
   {
-   "sym": "ABNB",
-   "pb": "ch",
+   "sym": "ULTA",
+   "pb": "rt",
    "taken": false,
-   "why": "장 마감 무렵 다시 판단"
+   "why": "하루 신규 3종목 한도"
   },
   {
-   "sym": "ADP",
-   "pb": "bo",
+   "sym": "FTNT",
+   "pb": "rt",
    "taken": false,
-   "why": "장 마감 무렵 다시 판단"
+   "why": "하루 신규 3종목 한도"
   },
   {
-   "sym": "CDW",
-   "pb": "bo",
+   "sym": "GH",
+   "pb": "rt",
    "taken": false,
-   "why": "장 마감 무렵 다시 판단"
+   "why": "하루 신규 3종목 한도"
+  },
+  {
+   "sym": "TW",
+   "pb": "pb",
+   "taken": false,
+   "why": "하루 신규 3종목 한도"
+  },
+  {
+   "sym": "ANET",
+   "pb": "rt",
+   "taken": false,
+   "why": "하루 신규 3종목 한도"
   }
  ],
- "book": "2026-12-07",
+ "book": "2026-12-08",
  "evolution": {
   "gen": 0,
   "shadows": 0,
