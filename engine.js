@@ -127,6 +127,20 @@
     // - guard (tested as an overlay): a held stock is sold at the close of the day after a report that missed the
     //   consensus by guardSurp % or more and fell guardEar or more below the S&P 500
     earn: { surpMin: 5, nMin: 2, earMin: 0.03, stopK: 3, hold: 63, preDays: 8, postDays: 3, guardSurp: -5, guardEar: -0.03 },
+    // trade journal (tested as an overlay, owner 2026-12-08: "매매 데이터 쌓아서 매매에 반영"): every long buy records the
+    // conditions it was bought in (relative strength, distance from the 50-day line, daily volatility, S&P 500 trend);
+    // a new buy of a method with at least `min` closed trades has its risk scaled by how that method's past trades did
+    // in the same conditions: each condition's average R, pulled toward the method's own average as if `k` average
+    // trades were added (few trades move it little), and the sum of the differences × `slope`, kept within lo~hi.
+    // Only trades already closed count, so a backtest never sees the future.
+    journal: { min: 20, k: 15, slope: 0.6, lo: 0.5, hi: 1.5 },
+  };
+  // what the journal records for a buy (the labels for the account screen)
+  const JOURNAL_LABEL = {
+    rs: { name: '상대강도', top: '상위 10%', high: '상위 25%', mid: '그 아래' },
+    ext: { name: '50일선과 거리', near: '4% 안', mid: '4~12%', far: '12% 넘게 위' },
+    vol: { name: '하루 변동폭', calm: '1.8% 미만', mid: '1.8~3%', wild: '3% 넘음' },
+    mkt: { name: 'S&P 500', up: '50일선 위', down: '50일선 아래' },
   };
   const PB_NAME = { bo: '신고가 돌파', pb: '추세 눌림목', dt: '당일 단타', bd: '채권 추세', sb: '하락 돌파 공매도', ch: '차트 저항 돌파', cs: '차트 지지 이탈 공매도', mo: '모멘텀(12-1개월)', ea: '실적 서프라이즈 추세', rt: '저항선 돌파 뒤 눌림목', lt: '장기 저항선 돌파' };
   // the four teams and the rules each one owns
@@ -637,6 +651,46 @@
     const asymOn = opts.asym != null ? opts.asym : FIXED.asym.on, AS = FIXED.asym;
     const hedgeFills = [], hedgeEpisodes = [];
     const cool = new Map();                         // symbol index → first day it may be bought again
+    // ── trade journal: the conditions of each long buy, and how the method's closed trades did in each of them
+    const jOn = !!opts.journal, JK = FIXED.journal;
+    function jFeat(i, t) {
+      const x = D.S[i], c = x.c[t], ext = c / x.sma50[t] - 1, v = x.vol[t];
+      return {
+        rs: x.rs[t] >= 90 ? 'top' : x.rs[t] >= 75 ? 'high' : 'mid',
+        ext: !(ext >= 0.04) ? 'near' : ext < 0.12 ? 'mid' : 'far',
+        vol: v < 0.018 ? 'calm' : v < 0.03 ? 'mid' : 'wild',
+        mkt: isNum(D.spx50[t]) && D.spx[t] < D.spx50[t] ? 'down' : 'up',
+      };
+    }
+    let jSeen = -1, jS = null;
+    function jStats() {
+      if (jSeen === trades.length) return jS;
+      jSeen = trades.length; jS = {};
+      const add = (k, R) => { const a = jS[k] || (jS[k] = { n: 0, s: 0 }); a.n++; a.s += R; };
+      for (const tr of trades) {
+        if (!tr.f) continue;
+        const R = clamp(tr.R, -3, 5);
+        add(tr.pb, R);
+        for (const k in tr.f) add(tr.pb + '|' + k + '|' + tr.f[k], R);
+      }
+      return jS;
+    }
+    // {m: risk multiplier, n: the method's closed trades, note: why, for the buy's reason}
+    function jMult(pb, f) {
+      const S = jStats(), base = S[pb];
+      if (!base || base.n < JK.min) return { m: 1, n: base ? base.n : 0, note: null };
+      const mu = base.s / base.n, parts = [];
+      let edge = 0;
+      for (const k in f) {
+        const a = S[pb + '|' + k + '|' + f[k]];
+        if (!a) continue;
+        const d = (a.s + JK.k * mu) / (a.n + JK.k) - mu;
+        edge += d;
+        if (Math.abs(d) >= 0.05) parts.push(`${JOURNAL_LABEL[k].name} ${JOURNAL_LABEL[k][f[k]]} ${a.n}건 평균 ${(a.s / a.n).toFixed(2)}R`);
+      }
+      const m = round(clamp(1 + JK.slope * edge, JK.lo, JK.hi), 2);
+      return { m, n: base.n, note: `매매 일지(이 방법 ${base.n}건, 평균 ${mu.toFixed(2)}R): ${parts.length ? parts.join(', ') : '조건별 차이 작음'} → 비중 ×${m}` };
+    }
     const only = opts.only || null;                               // a strategy check: one method alone
     // the verified methods (data/verify.json, owner 2026-11-26: only what a backtest has proved trades): when given, the
     // rest do not open new trades and the methods are not ranked against each other; each verified one keeps full risk
@@ -738,6 +792,7 @@
         reason, mfeR: round(p.mfeR, 2), idx: round(D.spx[t] / D.spx[p.t0] - 1, 4),
         fee: cent(fs.total + (p.feeIn || 0)), feeBuy: p.feeIn || 0, feeSell: fs,
         et: p.et || null, xt: tm || (D.times && D.times[t]) || null, why: p.why || null, ctx: p.ctx || null,
+        f: p.f || undefined, jm: p.jm != null ? p.jm : undefined,
       };
       if (p.pb === 'dt') { tr.k0 = p.k0; tr.k1 = k == null ? 1e9 : k; }
       trades.push(tr);
@@ -1172,7 +1227,8 @@
           const perShare = fill - stop;
           if (CHB.has(cd.pb) && cd.ch.tgt != null && cd.ch.tgt - fill < CK.minRoom * perShare) { sig.why = `머리 위 다음 저항선(${round(cd.ch.tgt, 2)})이 ${CK.minRoom}R 안쪽이라 쉼`; continue; }
           const tgt = CHB.has(cd.pb) ? (cd.ch.tgt != null ? cd.ch.tgt : fill + CK.tgtR * perShare) : null;
-          const risk = eq * FIXED.riskPct * mult * riskMul(cd.pb) * (hedgeTilt ? (DEFSEC.has(x.sec) ? FIXED.defUp : FIXED.defDown) : 1);
+          const jf = jFeat(cd.i, t), jr = jOn ? jMult(cd.pb, jf) : null;
+          const risk = eq * FIXED.riskPct * mult * riskMul(cd.pb) * (hedgeTilt ? (DEFSEC.has(x.sec) ? FIXED.defUp : FIXED.defDown) : 1) * (jr ? jr.m : 1);
           let qty = Math.floor(risk / perShare);
           qty = Math.min(qty, Math.floor((P.maxPosW * eq) / fill), Math.floor(bpow(eq) / fill));
           if (heat + qty * perShare > FIXED.heatMax * eq) qty = Math.floor(Math.max(0, FIXED.heatMax * eq - heat) / perShare);
@@ -1180,11 +1236,12 @@
           const feeIn = catFee(qty);
           cash -= qty * fill + feeIn;
           heat += qty * perShare;
-          const why = cd.pb === 'bo' ? `${highTxt(x.dom[t])} 돌파(기준 ${P.boLookback}일) · 상대강도 상위 ${Math.max(1, 100 - x.rs[t])}% · 50일선이 200일선 위인 상승 추세`
+          const why0 = cd.pb === 'bo' ? `${highTxt(x.dom[t])} 돌파(기준 ${P.boLookback}일) · 상대강도 상위 ${Math.max(1, 100 - x.rs[t])}% · 50일선이 200일선 위인 상승 추세`
             : CHB.has(cd.pb) ? `${cd.pb === 'rt' ? '저항선 돌파 뒤 눌림목: ' : cd.pb === 'lt' ? '장기 저항선(2년): ' : '차트: '}${cd.ch.n}번 막힌 저항선 $${round(cd.ch.lvl, 2)}(${cd.ch.at.map((d) => +d.slice(5, 7) + '/' + +d.slice(8, 10)).join('·')})${cd.pb === 'rt' ? '을 돌파한 뒤 그 선까지 되돌렸다가 반등' : '을 종가로 돌파'} · RSI(14) ${cd.ch.rsi.toFixed(0)} · MACD가 신호선 위 · 50일선 위 · ${asymOn ? (cd.ch.tgt != null ? `다음 저항선 $${round(tgt, 2)} · 이익은 추적 손절로 길게` : '이익은 추적 손절로 길게') : `목표 ${cd.ch.tgt != null ? `다음 저항선 $${round(tgt, 2)}` : `$${round(tgt, 2)}(${CK.tgtR}R)`}`}`
             : cd.pb === 'ea' ? `실적 서프라이즈: ${cd.ea.d.slice(5, 7)}/${cd.ea.d.slice(8, 10)} 발표 EPS ${cd.ea.eps} vs 예상 ${cd.ea.fc}(${cd.ea.surp >= 0 ? '+' : ''}${cd.ea.surp.toFixed(1)}%, 애널리스트 ${cd.ea.n}명) · 발표 앞뒤 2일 S&P 500보다 +${(cd.ea.ear * 100).toFixed(1)}% · ${EK.hold}거래일 보유`
             : `상승 추세(200일선 위) 속 짧은 하락: 2일 RSI ${x.rsi2[t].toFixed(1)}(기준 ${P.pbRsi} 미만) · 상대강도 상위 ${Math.max(1, 100 - x.rs[t])}%`;
-          positions.push(Object.assign({ id: ++idSeq, i: cd.i, pb: cd.pb, t0: t, et: (D.times && D.times[t]) || null, fill, qty, stop, stop0: stop, R1: perShare, atr, maxC: c, mfeR: 0, miss: 0, feeIn, why, ctx: ctxAt(t) }, cd.pb === 'ch' ? { tgt, lvl: cd.ch.lvl } : {}));
+          const why = jr && jr.note ? why0 + ' · ' + jr.note : why0;
+          positions.push(Object.assign({ id: ++idSeq, i: cd.i, pb: cd.pb, t0: t, et: (D.times && D.times[t]) || null, fill, qty, stop, stop0: stop, R1: perShare, atr, maxC: c, mfeR: 0, miss: 0, feeIn, why, ctx: ctxAt(t), f: jf }, jr && jr.note ? { jm: jr.m } : {}, cd.pb === 'ch' ? { tgt, lvl: cd.ch.lvl } : {}));
           sig.taken = true; sig.qty = qty; sig.stop = round(stop, 2);
           opened++;
         }
@@ -1533,7 +1590,7 @@
   // o: {book, warm, capital, liveStart, btStart}. Returns the book through the last day with final prices and the days added.
   // the verified, fixed-rule account (owner 2026-11-26): the default rules never retuned, only the verified methods,
   // the brakes the checks kept
-  function fixedOpts(o) { return o.fixed ? { adaptive: false, allow: o.allow || [], brakes: o.brakes || 'emergency', earnFilter: !!o.earnFilter, earnGuard: !!o.earnGuard } : {}; }
+  function fixedOpts(o) { return o.fixed ? { adaptive: false, allow: o.allow || [], brakes: o.brakes || 'emergency', earnFilter: !!o.earnFilter, earnGuard: !!o.earnGuard, journal: !!o.journal } : {}; }
   function advanceBook(D, o) {
     const lf = lastFinalIdx(D);
     const li = D.dates.findIndex((d) => d >= o.liveStart);
