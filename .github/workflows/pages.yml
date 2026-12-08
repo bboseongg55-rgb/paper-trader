@@ -5,7 +5,7 @@ name: pages
 on:
   push:
     branches: [main]
-    paths: ['index.html', 'manifest.webmanifest', 'icons/**', 'fonts/**', 'screener/index.html', '.github/workflows/pages.yml']
+    paths: ['index.html', 'css/**', 'js/**', 'manifest.webmanifest', 'icons/**', 'fonts/**', 'screener/index.html', '.github/workflows/pages.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -23,7 +23,9 @@ jobs:
         run: |
           mkdir -p _site/data
           cp index.html manifest.webmanifest _site/
-          cp -r fonts icons _site/
+          cp -r fonts icons css js _site/
+          # a new version of every style and script file on each deploy, so a phone never mixes old and new files
+          sed -i -E "s#(href|src)=\"(css|js)/([a-z]+)\.(css|js)\"#\1=\"\2/\3.\4?v=${GITHUB_SHA::8}\"#g" _site/index.html
           mkdir -p _site/screener && cp screener/index.html _site/screener/
           if [ -f data/state.json ]; then cp data/state.json _site/data/; fi
       - uses: actions/upload-pages-artifact@v3
