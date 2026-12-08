@@ -96,6 +96,13 @@
     // 12-1 return (absolute momentum). Every `every` trading days the top `top` are bought and holdings that fell out of
     // the top `keep` sold; a stop stopK swings below, trailing like the other buys once in profit
     mom: { on: 1, look: 252, skip: 21, volN: 126, every: 21, top: 6, keep: 15, stopK: 3, minRet: 0 },
+    // published price-only anomalies (owner 2026-12-08: "퀀트 매매법들 검색해서 적용"), long only, each tested alone by
+    // tools/verify.mjs and traded only if it passes:
+    // - hi: nearness to the 52-week high (George & Hwang 2004, J. Finance): every `every` days hold the `top` stocks
+    //   whose close is nearest their 252-day high, sell what left the top `keep`
+    // - lv: low volatility (Ang, Hodrick, Xing & Zhang 2006): the same, ranked by the lowest 60-day volatility
+    // - rv: short-term reversal (Jegadeesh 1990): each close buy the `top` biggest `look`-day losers, sell after `hold` days
+    fac: { hi: { every: 21, top: 6, keep: 15, stopK: 3 }, lv: { every: 21, top: 6, keep: 15, stopK: 3, volN: 60 }, rv: { top: 4, look: 5, hold: 5, stopK: 3 } },
     hedgeFlex: 1, hedgeBond: 'US10Y', hedgeBondCorr: -0.1, defSecs: ['Consumer Staples', 'Utilities', 'Health Care'], defUp: 1.5, defDown: 0.5, defHedge: 0.5,
     selectEvery: 20, selectWindow: 120, selectMinTrades: 5, selectTrialM: 0.25, selectTiers: [1, 0.5, 0.17], selectLoserM: 0.17,
     // bonds: at most 4 at a time, bought at the close while the bond's total-return index is above its 100-day average
@@ -142,7 +149,7 @@
     vol: { name: '하루 변동폭', calm: '1.8% 미만', mid: '1.8~3%', wild: '3% 넘음' },
     mkt: { name: 'S&P 500', up: '50일선 위', down: '50일선 아래' },
   };
-  const PB_NAME = { bo: '신고가 돌파', pb: '추세 눌림목', dt: '당일 단타', bd: '채권 추세', sb: '하락 돌파 공매도', ch: '차트 저항 돌파', cs: '차트 지지 이탈 공매도', mo: '모멘텀(12-1개월)', ea: '실적 서프라이즈 추세', rt: '저항선 돌파 뒤 눌림목', lt: '장기 저항선 돌파' };
+  const PB_NAME = { bo: '신고가 돌파', pb: '추세 눌림목', dt: '당일 단타', bd: '채권 추세', sb: '하락 돌파 공매도', ch: '차트 저항 돌파', cs: '차트 지지 이탈 공매도', mo: '모멘텀(12-1개월)', ea: '실적 서프라이즈 추세', rt: '저항선 돌파 뒤 눌림목', lt: '장기 저항선 돌파', hi: '52주 고점 근접', lv: '저변동성', rv: '단기 반전' };
   // the four teams and the rules each one owns
   const TEAMS = { select: '종목선정팀', entry: '매수팀', exit: '매도팀', risk: '리스크·헷지팀' };
   const TEAM_OF = { rsMin: 'select', pbRsMin: 'select', dtRsMin: 'select', boLookback: 'select', pbRsi: 'entry', dtMinUp: 'entry',
@@ -570,6 +577,35 @@
     return out;
   }
   // the day's momentum ranking: eligible stocks above their 200-day average with a positive 12-1 return, best score first
+  // ── the anomaly baskets: nearness to the 252-day high, 60-day volatility and the 5-day return, once per data set
+  function facAux(D) {
+    if (D._fac) return D._fac;
+    const T = D.dates.length, n = D.bond0 != null ? D.bond0 : D.S.length, F = FIXED.fac, hi = [], lv = [], rv = [];
+    for (let i = 0; i < n; i++) {
+      const c = D.S[i].c, h = new Float64Array(T).fill(NaN), v = new Float64Array(T).fill(NaN), r = new Float64Array(T).fill(NaN);
+      for (let t = 252; t < T; t++) {
+        if (!isNum(c[t])) continue;
+        let mx = -Infinity; for (let k = t - 251; k <= t; k++) if (isNum(c[k]) && c[k] > mx) mx = c[k];
+        if (mx > 0) h[t] = c[t] / mx;
+        let s = 0, s2 = 0, m = 0;
+        for (let k = t - F.lv.volN + 1; k <= t; k++) if (isNum(c[k]) && isNum(c[k - 1]) && c[k - 1] > 0) { const x = Math.log(c[k] / c[k - 1]); s += x; s2 += x * x; m++; }
+        if (m >= F.lv.volN * 0.9) v[t] = Math.sqrt(Math.max(0, s2 / m - (s / m) ** 2));
+        if (isNum(c[t - F.rv.look]) && c[t - F.rv.look] > 0) r[t] = c[t] / c[t - F.rv.look] - 1;
+      }
+      hi.push(h); lv.push(v); rv.push(r);
+    }
+    return (D._fac = { hi, lv, rv, rank: new Map() });
+  }
+  // the eligible stocks of day t sorted best first for method k (hi: nearest the high, lv: calmest, rv: biggest loser)
+  function facRank(D, t, k) {
+    const A = facAux(D), key = k + t;
+    if (A.rank.has(key)) return A.rank.get(key);
+    const a = A[k], lst = [];
+    for (let i = 0; i < a.length; i++) { const x = D.S[i]; if (x.e[t] && !x.syn && isNum(a[i][t]) && isNum(x.vol[t]) && x.vol[t] > 0) lst.push(i); }
+    lst.sort((p, q) => (k === 'hi' ? a[q][t] - a[p][t] : a[p][t] - a[q][t]));
+    A.rank.set(key, lst);
+    return lst;
+  }
   function momRank(D, t) {
     const MO = momAux(D);
     if (MO.rank.has(t)) return MO.rank.get(t);
@@ -637,7 +673,7 @@
     let hedgeTilt = false, hedgeNow = null;          // defensive mode (new buys lean to defensive sectors), the last decision
     const hedgeFlex = opts.hedgeFlex != null ? opts.hedgeFlex : FIXED.hedgeFlex, DEFSEC = new Set(FIXED.defSecs);
     const chartOn = opts.chart != null ? opts.chart : FIXED.chart.on, chartExit = opts.chartExit != null ? opts.chartExit : FIXED.chart.exit;
-    const CH = chartOn || chartExit ? chartAux(D) : null, CHL = CH ? (opts.chartMode === 'retest' ? CH.R : opts.chartMode === 'long' ? CH.LT : CH.L) : null, CK = FIXED.chart, LONGS = ['bo', 'pb', 'ch', 'mo', 'ea', 'rt', 'lt'], CHB = new Set(['ch', 'rt', 'lt']);
+    const CH = chartOn || chartExit ? chartAux(D) : null, CHL = CH ? (opts.chartMode === 'retest' ? CH.R : opts.chartMode === 'long' ? CH.LT : CH.L) : null, CK = FIXED.chart, LONGS = ['bo', 'pb', 'ch', 'mo', 'ea', 'rt', 'lt', 'hi', 'lv', 'rv'], CHB = new Set(['ch', 'rt', 'lt']);
     const momOn = opts.mom != null ? opts.mom : FIXED.mom.on, MK = FIXED.mom;
     // earnings reports: the ea method, the pullback filter and the guard (each only where the checks kept it)
     const EA = earnAux(D), EK = FIXED.earn, earnFilter = !!opts.earnFilter && !!EA, earnGuard = !!opts.earnGuard && !!EA;
@@ -696,9 +732,9 @@
     // rest do not open new trades and the methods are not ranked against each other; each verified one keeps full risk
     const allow = Array.isArray(opts.allow) ? opts.allow : null;
     const can = (k) => (!only || only === k) && (!allow || allow.includes(k));
-    const scores = Object.assign({ bo: 0, pb: 0, dt: 0, sb: 0, ch: 0, cs: 0, mo: 0, ea: 0, rt: 0, lt: 0 }, (BS ? BS.scores : opts.scores) || {});
+    const scores = Object.assign({ bo: 0, pb: 0, dt: 0, sb: 0, ch: 0, cs: 0, mo: 0, ea: 0, rt: 0, lt: 0, hi: 0, lv: 0, rv: 0 }, (BS ? BS.scores : opts.scores) || {});
     // share of the normal 1-trade risk each playbook may use, set by the strategy tournament
-    let M = allow ? Object.fromEntries(['bo', 'pb', 'dt', 'bd', 'sb', 'ch', 'cs', 'mo', 'ea', 'rt', 'lt'].map((k) => [k, allow.includes(k) ? 1 : 0]))
+    let M = allow ? Object.fromEntries(['bo', 'pb', 'dt', 'bd', 'sb', 'ch', 'cs', 'mo', 'ea', 'rt', 'lt', 'hi', 'lv', 'rv'].map((k) => [k, allow.includes(k) ? 1 : 0]))
       : Object.assign({ bo: 1, pb: 1, dt: FIXED.selectTrialM, bd: FIXED.selectTrialM, ch: FIXED.selectTrialM, mo: FIXED.selectTrialM, ea: FIXED.selectTrialM }, (BS ? BS.M : opts.mults) || {});   // shorts (sb): a fixed quarter, outside the tournament
     // the allocator's tilt for each method on each day (data/alloc.json), the same in every replay of that day
     let tiltNow = null;
@@ -1047,6 +1083,7 @@
         if (px <= p.stop) reason = (p.pb === 'bd' ? '채권 ' : '') + (p.stop > p.stop0 + 1e-9 ? (px >= p.fill ? '추적 손절(이익 보호)' : '추적 손절') : '손절');
         else if (earnGuard && p.pb !== 'bd' && t - 1 > p.t0 && (() => { const g = EA.sig[p.i].get(t); return g && isNum(g.surp) && g.surp <= EK.guardSurp && g.ear <= EK.guardEar; })()) { const g = EA.sig[p.i].get(t); reason = `실적 악화로 정리(예상보다 ${g.surp.toFixed(1)}%, 발표 앞뒤 2일 S&P 500보다 ${(g.ear * 100).toFixed(1)}%)`; }
         else if (p.pb === 'ea' && t - p.t0 >= EK.hold) reason = `실적 추세 보유 기간 끝(${EK.hold}거래일)`;
+        else if (p.pb === 'rv' && t - p.t0 >= FIXED.fac.rv.hold) reason = `단기 반전 보유 기간 끝(${FIXED.fac.rv.hold}거래일)`;
         else if (p.pb === 'bd' && isNum(x.sma100[t]) && px < x.sma100[t]) reason = '채권 추세 이탈(100일 평균 아래)';
         else if (p.pb === 'pb' && px > x.sma5[t] && t > p.t0 && !(asymOn && p.mfeR >= AS.pbRunR)) reason = '반등 청산';
         else if (p.pb === 'pb' && t - p.t0 >= P.timeStop_pb && !(asymOn && p.mfeR >= AS.pbRunR)) reason = '시간 청산';
@@ -1343,6 +1380,36 @@
             sig.taken = true; sig.qty = qty; sig.stop = round(stop, 2);
             held.add(i);
           }
+        }
+      }
+      // the anomaly baskets (hi, lv: rebalanced like momentum; rv: bought daily, sold after its holding days)
+      for (const k of ['hi', 'lv', 'rv']) {
+        if (prov || !can(k) || (only !== k && !allow)) continue;   // tested alone, or traded once verified
+        const F = FIXED.fac[k], A = facAux(D), rebal = k === 'rv' || t % F.every === 0 || !positions.some((p) => p.pb === k);
+        if (!rebal) continue;
+        const lst = facRank(D, t, k);
+        if (k !== 'rv') { const keep = new Set(lst.slice(0, F.keep)); for (const p of positions.slice()) if (p.pb === k && !keep.has(p.i) && isNum(D.S[p.i].c[t]) && t > p.t0) closedToday.push(closeTrade(p, t, D.S[p.i].c[t], `${PB_NAME[k]} 순위 밖(상위 ${F.keep}위 밖, ${F.every}거래일 리밸런싱)`)); }
+        if (blocked.length || !(riskMul(k) > 0)) continue;
+        const held = new Set(positions.map((p) => p.i)), eq = marked(t);
+        let heat = positions.reduce((s2, p) => s2 + Math.max(0, (p.fill - p.stop) * sgn(p)) * p.qty, 0);
+        for (let j = 0; j < lst.length && positions.filter((p) => p.pb === k).length < F.top && j < F.top * 3; j++) {
+          const i = lst[j], x = D.S[i], c = x.c[t];
+          if (held.has(i) || (cool.get(i) || 0) > t) continue;
+          if (positions.filter((p) => D.S[p.i].sec === x.sec).length >= FIXED.sectorMax) continue;
+          const atr = x.vol[t] * c, fill = c * (1 + FIXED.slip), stop = fill - F.stopK * atr, perShare = fill - stop;
+          let qty = Math.floor((eq * FIXED.riskPct * mult * riskMul(k)) / perShare);
+          qty = Math.min(qty, Math.floor((P.maxPosW * eq) / fill), Math.floor(bpow(eq) / fill));
+          if (heat + qty * perShare > FIXED.heatMax * eq) qty = Math.floor(Math.max(0, FIXED.heatMax * eq - heat) / perShare);
+          if (qty < 1 || qty * fill < FIXED.minValue * eq) continue;
+          const feeIn = catFee(qty);
+          cash -= qty * fill + feeIn;
+          heat += qty * perShare;
+          const v = A[k][i][t];
+          const why = k === 'hi' ? `52주 고점 근접: 종가가 1년 최고 종가의 ${(v * 100).toFixed(1)}%(조건 맞는 ${lst.length}종목 중 ${j + 1}위) · ${F.every}거래일마다 다시 줄 세움(George·Hwang 2004)`
+            : k === 'lv' ? `저변동성: 60일 하루 변동 ${(v * 100).toFixed(2)}%로 ${lst.length}종목 중 ${j + 1}번째로 잔잔함 · ${F.every}거래일마다 다시 줄 세움(Ang 외 2006)`
+            : `단기 반전: ${FIXED.fac.rv.look}거래일 ${pctS(v)}로 ${lst.length}종목 중 ${j + 1}번째로 많이 내림 · ${F.hold}거래일 보유(Jegadeesh 1990)`;
+          positions.push({ id: ++idSeq, i, pb: k, t0: t, et: (D.times && D.times[t]) || null, fill, qty, stop, stop0: stop, R1: perShare, atr, maxC: c, mfeR: 0, miss: 0, feeIn, why, ctx: ctxAt(t), f: jFeat(i, t) });
+          held.add(i);
         }
       }
       if (!blocked.length && !prov && can('bd') && D.bond0 != null && D.bond0 < D.S.length) {
