@@ -42,8 +42,13 @@ async function yahoo(sym, range, mkt) {
         });
         // the live price can be newer than the last daily bar
         if (m.regularMarketPrice && m.regularMarketTime && bars.length) {
-          const d = ymd(m.regularMarketTime, TZ[mkt]), b = bars[bars.length - 1];
-          if (b[0] === d) { b[4] = r2(m.regularMarketPrice); b[2] = Math.max(b[2], b[4]); b[3] = Math.min(b[3], b[4]); }
+          const d = ymd(m.regularMarketTime, TZ[mkt]), b = bars[bars.length - 1], p = r2(m.regularMarketPrice);
+          if (b[0] === d) { b[4] = p; b[2] = Math.max(b[2], p); b[3] = Math.min(b[3], p); }
+          else if (d > b[0]) {
+            // Asian markets: Yahoo often leaves today's daily bar empty and keeps today's numbers only in the meta
+            const k = r.timestamp.findIndex((t) => ymd(t, TZ[mkt]) === d), o = k >= 0 && q.open[k] > 0 ? r2(q.open[k]) : b[4];
+            bars.push([d, o, r2(Math.max(m.regularMarketDayHigh || p, p, o)), r2(Math.min(m.regularMarketDayLow || p, p, o)), p, m.regularMarketVolume || 0]);
+          }
         }
         return { bars, name: m.longName || m.shortName, cur: m.currency, src: 'yahoo' };
       } catch (e) { last = e; if (/HTTP 404/.test(e.message)) break; await sleep(800 * (i + 1)); }
@@ -88,6 +93,8 @@ async function collect(mkt, list, hist) {
       const range = MODE === 'full' || !h || h.b.length < 200 ? '2y' : '5d';
       try {
         const r = await yahoo(u.y, range, mkt);
+        // Yahoo's 2-year series can lag a day behind its 5-day series, so a long fetch is topped up with the short one
+        if (range === '2y') { try { r.bars = merge(r.bars, (await yahoo(u.y, '5d', mkt)).bars); } catch (e) { /* keep the 2y bars */ } }
         hist[u.y] = { b: merge(h && h.b, r.bars), cur: r.cur };
         stats.yahoo++;
       } catch (e) {
