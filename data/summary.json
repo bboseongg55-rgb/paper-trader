@@ -1,25 +1,24 @@
 {
- "built": "2026-12-10T20:45:26.306Z",
+ "built": "2026-12-10T20:53:13.550Z",
  "asOf": {
   "date": "2026-12-10",
-  "time": "15:45",
-  "prov": true
+  "time": "15:50",
+  "prov": false
  },
  "regime": "하락 추세 (200일선 아래)",
  "account": {
   "equity": {
    "date": "2026-12-10",
-   "eq": 516999.39,
+   "eq": 516251.24,
    "cash": 8.55,
    "hedge": 0,
    "n": 10,
-   "dd": 0.0489,
-   "bench": 540655.99,
-   "time": "15:45",
-   "prov": true
+   "dd": 0.0503,
+   "bench": 540090.01,
+   "time": "15:50"
   },
-  "ret": -0.060001109090909055,
-  "bench": -0.016989109090909116,
+  "ret": -0.06136138181818185,
+  "bench": -0.01801816363636366,
   "trades": 9,
   "fees": 10.59,
   "open": [
@@ -27,81 +26,81 @@
     "sym": "MPC",
     "qty": 119,
     "entry": 360.46,
-    "price": 358.49,
+    "price": 357.81,
     "stop": 326.04,
-    "pnl": -234.44
+    "pnl": -315.36
    },
    {
     "sym": "PSX",
     "qty": 230,
     "entry": 242.87,
-    "price": 246.41,
+    "price": 245.87,
     "stop": 224.99,
-    "pnl": 813.6
+    "pnl": 689.4
    },
    {
     "sym": "VLO",
     "qty": 146,
     "entry": 327.81,
-    "price": 346.15,
+    "price": 345.29,
     "stop": 329.05,
-    "pnl": 2678.01
+    "pnl": 2552.45
    },
    {
     "sym": "RVMD",
     "qty": 177,
     "entry": 174.77,
-    "price": 181.07,
+    "price": 180.78,
     "stop": 151.52,
-    "pnl": 1114.29
+    "pnl": 1062.96
    },
    {
     "sym": "SN",
     "qty": 216,
     "entry": 235.76,
-    "price": 245.89,
+    "price": 245.76,
     "stop": 244.88,
-    "pnl": 2189.05
+    "pnl": 2160.97
    },
    {
     "sym": "VTRS",
     "qty": 3819,
     "entry": 20.21,
-    "price": 19.33,
+    "price": 19.37,
     "stop": 19.13,
-    "pnl": -3361.46
+    "pnl": -3208.7
    },
    {
     "sym": "U",
     "qty": 1538,
     "entry": 52.27,
-    "price": 52.77,
+    "price": 52.45,
     "stop": 50.62,
-    "pnl": 765.59
+    "pnl": 273.43
    },
    {
     "sym": "GPN",
     "qty": 396,
     "entry": 92.56,
-    "price": 86.79,
+    "price": 86.69,
     "stop": 82.59,
-    "pnl": -2285.9
+    "pnl": -2325.5
    },
    {
     "sym": "PYPL",
     "qty": 1397,
     "entry": 56.64,
-    "price": 54.49,
+    "price": 54.53,
     "stop": 53.88,
-    "pnl": -2998.77
+    "pnl": -2942.89
    },
    {
     "sym": "BBY",
     "qty": 166,
     "entry": 100.51,
-    "price": 99.3,
+    "price": 99.21,
     "stop": 95.9,
-    "pnl": -200.93
+    "pnl": -215.87
    }
   ],
   "lastTrades": [
@@ -151,67 +150,67 @@
  },
  "signals": [
   {
-   "sym": "RBLX",
-   "pb": "bo",
-   "taken": false,
-   "why": "장 마감 무렵 다시 판단"
-  },
-  {
    "sym": "ROIV",
    "pb": "pb",
    "taken": false,
-   "why": "장 마감 무렵 다시 판단"
+   "why": "현금 부족"
   },
   {
    "sym": "ROP",
    "pb": "pb",
    "taken": false,
-   "why": "장 마감 무렵 다시 판단"
+   "why": "현금 부족"
   },
   {
    "sym": "TMO",
    "pb": "pb",
    "taken": false,
-   "why": "장 마감 무렵 다시 판단"
+   "why": "현금 부족"
   },
   {
    "sym": "BDX",
    "pb": "pb",
    "taken": false,
-   "why": "장 마감 무렵 다시 판단"
+   "why": "현금 부족"
+  },
+  {
+   "sym": "IQV",
+   "pb": "pb",
+   "taken": false,
+   "why": "현금 부족"
   },
   {
    "sym": "TAK",
    "pb": "pb",
    "taken": false,
-   "why": "장 마감 무렵 다시 판단"
+   "why": "현금 부족"
   },
   {
    "sym": "VLTO",
    "pb": "pb",
    "taken": false,
-   "why": "장 마감 무렵 다시 판단"
+   "why": "현금 부족"
   },
   {
    "sym": "A",
    "pb": "pb",
    "taken": false,
-   "why": "장 마감 무렵 다시 판단"
+   "why": "현금 부족"
   },
   {
-   "sym": "CDW",
+   "sym": "AMGN",
    "pb": "pb",
    "taken": false,
-   "why": "장 마감 무렵 다시 판단"
+   "why": "현금 부족"
   },
   {
    "sym": "GILD",
    "pb": "pb",
    "taken": false,
-   "why": "장 마감 무렵 다시 판단"
+   "why": "현금 부족"
   }
  ],
- "book": "2026-12-09",
+ "book": "2026-12-10",
  "evolution": {
   "gen": 0,
   "shadows": 0,
