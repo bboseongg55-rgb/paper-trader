@@ -1,25 +1,25 @@
 {
- "built": "2026-12-11T15:40:25.263Z",
+ "built": "2026-12-11T15:45:24.933Z",
  "asOf": {
   "date": "2026-12-11",
-  "time": "10:40",
+  "time": "10:45",
   "prov": true
  },
  "regime": "하락 추세 (200일선 아래)",
  "account": {
   "equity": {
    "date": "2026-12-11",
-   "eq": 536675.74,
+   "eq": 537289.5,
    "cash": 125826.14,
    "hedge": 0,
    "n": 8,
-   "dd": 0.0571,
-   "bench": 541153.9,
-   "time": "10:40",
+   "dd": 0.056,
+   "bench": 541544.73,
+   "time": "10:45",
    "prov": true
   },
-  "ret": -0.02422592727272732,
-  "bench": -0.016083818181818144,
+  "ret": -0.023109999999999964,
+  "bench": -0.015373218181818249,
   "trades": 11,
   "fees": 12.66,
   "open": [
@@ -27,65 +27,65 @@
     "sym": "MPC",
     "qty": 119,
     "entry": 360.46,
-    "price": 343.02,
+    "price": 344.04,
     "stop": 326.04,
-    "pnl": -2075.37
+    "pnl": -1953.99
    },
    {
     "sym": "PSX",
     "qty": 230,
     "entry": 242.87,
-    "price": 233.58,
+    "price": 234.29,
     "stop": 224.99,
-    "pnl": -2137.3
+    "pnl": -1974
    },
    {
     "sym": "RVMD",
     "qty": 177,
     "entry": 174.77,
-    "price": 182.41,
+    "price": 181.61,
     "stop": 151.52,
-    "pnl": 1351.47
+    "pnl": 1209.87
    },
    {
     "sym": "VTRS",
     "qty": 3819,
     "entry": 20.21,
-    "price": 19.56,
+    "price": 19.54,
     "stop": 19.13,
-    "pnl": -2483.09
+    "pnl": -2559.47
    },
    {
     "sym": "U",
     "qty": 1538,
     "entry": 52.27,
-    "price": 52.51,
+    "price": 52.83,
     "stop": 50.62,
-    "pnl": 365.71
+    "pnl": 857.87
    },
    {
     "sym": "GPN",
     "qty": 396,
     "entry": 92.56,
-    "price": 87.83,
+    "price": 87.94,
     "stop": 82.59,
-    "pnl": -1874.06
+    "pnl": -1830.5
    },
    {
     "sym": "PYPL",
     "qty": 1397,
     "entry": 56.64,
-    "price": 55.23,
+    "price": 55.25,
     "stop": 53.88,
-    "pnl": -1964.99
+    "pnl": -1937.05
    },
    {
     "sym": "BBY",
     "qty": 166,
     "entry": 100.51,
-    "price": 100.14,
+    "price": 100.04,
     "stop": 95.9,
-    "pnl": -61.49
+    "pnl": -78.09
    }
   ],
   "lastTrades": [
@@ -135,12 +135,6 @@
  },
  "signals": [
   {
-   "sym": "RBLX",
-   "pb": "bo",
-   "taken": false,
-   "why": "장 마감 무렵 다시 판단"
-  },
-  {
    "sym": "PTC",
    "pb": "rt",
    "taken": false,
@@ -153,6 +147,12 @@
    "why": "장 마감 무렵 다시 판단"
   },
   {
+   "sym": "RBLX",
+   "pb": "bo",
+   "taken": false,
+   "why": "장 마감 무렵 다시 판단"
+  },
+  {
    "sym": "VEEV",
    "pb": "pb",
    "taken": false,
@@ -161,12 +161,6 @@
   {
    "sym": "ABNB",
    "pb": "rt",
-   "taken": false,
-   "why": "장 마감 무렵 다시 판단"
-  },
-  {
-   "sym": "P",
-   "pb": "pb",
    "taken": false,
    "why": "장 마감 무렵 다시 판단"
   },
@@ -191,6 +185,12 @@
   {
    "sym": "ROP",
    "pb": "pb",
+   "taken": false,
+   "why": "장 마감 무렵 다시 판단"
+  },
+  {
+   "sym": "BR",
+   "pb": "bo",
    "taken": false,
    "why": "장 마감 무렵 다시 판단"
   }
