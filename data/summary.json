@@ -1,25 +1,24 @@
 {
- "built": "2026-12-14T20:45:25.037Z",
+ "built": "2026-12-14T20:52:35.773Z",
  "asOf": {
   "date": "2026-12-14",
-  "time": "15:45",
-  "prov": true
+  "time": "15:50",
+  "prov": false
  },
  "regime": "하락 추세 (200일선 아래)",
  "account": {
   "equity": {
    "date": "2026-12-14",
-   "eq": 531179.79,
-   "cash": 93353.07,
+   "eq": 531344.73,
+   "cash": 30805.5,
    "hedge": 0,
-   "n": 8,
-   "dd": 0.0667,
-   "bench": 536304.07,
-   "time": "15:45",
-   "prov": true
+   "n": 10,
+   "dd": 0.0664,
+   "bench": 536367.56,
+   "time": "15:50"
   },
-  "ret": -0.03421856363636355,
-  "bench": -0.024901690909091,
+  "ret": -0.03391867272727278,
+  "bench": -0.024786254545454467,
   "trades": 13,
   "fees": 14.6,
   "open": [
@@ -27,49 +26,49 @@
     "sym": "MPC",
     "qty": 119,
     "entry": 360.46,
-    "price": 345.04,
+    "price": 345.62,
     "stop": 326.04,
-    "pnl": -1834.99
+    "pnl": -1765.97
    },
    {
     "sym": "PSX",
     "qty": 230,
     "entry": 242.87,
-    "price": 235.51,
+    "price": 235.35,
     "stop": 224.99,
-    "pnl": -1693.4
+    "pnl": -1730.2
    },
    {
     "sym": "RVMD",
     "qty": 177,
     "entry": 174.77,
-    "price": 178.11,
+    "price": 177.94,
     "stop": 151.52,
-    "pnl": 590.37
+    "pnl": 560.28
    },
    {
     "sym": "VTRS",
     "qty": 3819,
     "entry": 20.21,
-    "price": 19.64,
+    "price": 19.67,
     "stop": 19.13,
-    "pnl": -2177.57
+    "pnl": -2063
    },
    {
     "sym": "GPN",
     "qty": 396,
     "entry": 92.56,
-    "price": 86.38,
+    "price": 86.72,
     "stop": 82.59,
-    "pnl": -2448.26
+    "pnl": -2313.62
    },
    {
     "sym": "PYPL",
     "qty": 1397,
     "entry": 56.64,
-    "price": 54.61,
+    "price": 54.67,
     "stop": 53.88,
-    "pnl": -2831.13
+    "pnl": -2747.31
    },
    {
     "sym": "PTC",
@@ -83,9 +82,25 @@
     "sym": "SN",
     "qty": 189,
     "entry": 240.72,
-    "price": 240.3,
+    "price": 239.73,
     "stop": 223.13,
-    "pnl": -79.47
+    "pnl": -187.2
+   },
+   {
+    "sym": "GMAB",
+    "qty": 1119,
+    "entry": 52.91,
+    "price": 52.86,
+    "stop": 49.35,
+    "pnl": -59.15
+   },
+   {
+    "sym": "MTD",
+    "qty": 2,
+    "entry": 1669.04,
+    "price": 1667.37,
+    "stop": 1608.07,
+    "pnl": -3.33
    }
   ],
   "lastTrades": [
@@ -130,16 +145,6 @@
     "date": "2026-11-25",
     "kind": "start",
     "title": "연습 계좌 시작(검증된 규칙만)"
-   },
-   {
-    "date": "2026-12-14",
-    "kind": "loss",
-    "title": "BBY 손실 복기"
-   },
-   {
-    "date": "2026-12-14",
-    "kind": "loss",
-    "title": "U 손실 복기"
    }
   ]
  },
@@ -147,65 +152,65 @@
   {
    "sym": "GMAB",
    "pb": "pb",
-   "taken": false,
-   "why": "장 마감 무렵 다시 판단"
+   "taken": true,
+   "why": ""
   },
   {
    "sym": "ZS",
    "pb": "pb",
    "taken": false,
-   "why": "장 마감 무렵 다시 판단"
+   "why": "위험 한도(열린 위험 6%) 소진"
   },
   {
    "sym": "SHOP",
    "pb": "lt",
    "taken": false,
-   "why": "장 마감 무렵 다시 판단"
-  },
-  {
-   "sym": "THC",
-   "pb": "ch",
-   "taken": false,
-   "why": "장 마감 무렵 다시 판단"
+   "why": "머리 위 다음 저항선(168.53)이 1.5R 안쪽이라 쉼"
   },
   {
    "sym": "MTD",
    "pb": "pb",
-   "taken": false,
-   "why": "장 마감 무렵 다시 판단"
+   "taken": true,
+   "why": ""
   },
   {
    "sym": "RBRK",
    "pb": "pb",
    "taken": false,
-   "why": "장 마감 무렵 다시 판단"
-  },
-  {
-   "sym": "ACN",
-   "pb": "pb",
-   "taken": false,
-   "why": "장 마감 무렵 다시 판단"
+   "why": "위험 한도(열린 위험 6%) 소진"
   },
   {
    "sym": "ADP",
    "pb": "pb",
    "taken": false,
-   "why": "장 마감 무렵 다시 판단"
+   "why": "위험 한도(열린 위험 6%) 소진"
   },
   {
    "sym": "ROP",
    "pb": "pb",
    "taken": false,
-   "why": "장 마감 무렵 다시 판단"
+   "why": "위험 한도(열린 위험 6%) 소진"
   },
   {
    "sym": "MCK",
    "pb": "pb",
    "taken": false,
-   "why": "장 마감 무렵 다시 판단"
+   "why": "같은 업종 3종목 한도"
+  },
+  {
+   "sym": "VLO",
+   "pb": "pb",
+   "taken": false,
+   "why": "위험 한도(열린 위험 6%) 소진"
+  },
+  {
+   "sym": "A",
+   "pb": "pb",
+   "taken": false,
+   "why": "위험 한도(열린 위험 6%) 소진"
   }
  ],
- "book": "2026-12-11",
+ "book": "2026-12-14",
  "evolution": {
   "gen": 0,
   "shadows": 0,
