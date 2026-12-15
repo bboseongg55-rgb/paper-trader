@@ -15,16 +15,19 @@ if (seed && Array.isArray(seed.dates) && Array.isArray(seed.spx)) seed.dates.for
 const live = readJSON('data/live.json', null);
 for (const d of (live && live.days) || []) if (d.final && d.spx != null) put(d.date, Number(d.spx), 'live');
 
-try {
-  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 20000);
-  const r = await fetch('https://fred.stlouisfed.org/graph/fredgraph.csv?id=SP500&cosd=2024-01-01', { headers: { 'User-Agent': 'paper-trader-nightly' }, signal: ctl.signal });
-  clearTimeout(t);
-  if (!r.ok) throw new Error('HTTP ' + r.status);
-  for (const line of (await r.text()).trim().split(/\r?\n/).slice(1)) {
-    const [d, v] = line.split(',');
-    if (/^\d{4}-\d{2}-\d{2}$/.test(d) && v && v !== '.') put(d, Number(v), 'fred');
-  }
-} catch (e) { console.log('FRED not read (' + e.message + '); using the local closes only'); }
+for (let k = 1; k <= 2; k++) {   // FRED is sometimes slow from GitHub's runners: two tries of 40 seconds
+  try {
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 40000);
+    const r = await fetch('https://fred.stlouisfed.org/graph/fredgraph.csv?id=SP500&cosd=2024-01-01', { headers: { 'User-Agent': 'paper-trader-nightly' }, signal: ctl.signal });
+    clearTimeout(t);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    for (const line of (await r.text()).trim().split(/\r?\n/).slice(1)) {
+      const [d, v] = line.split(',');
+      if (/^\d{4}-\d{2}-\d{2}$/.test(d) && v && v !== '.') put(d, Number(v), 'fred');
+    }
+    break;
+  } catch (e) { console.log('FRED try ' + k + ' failed (' + e.message + ')' + (k === 2 ? '; using the local closes only' : '')); }
+}
 
 const days = [...spx.keys()].filter((d) => d >= '2024-01-02').sort();
 if (days.length < 100) { console.log(JSON.stringify({ ok: false, why: 'too few S&P 500 closes', rows: days.length })); process.exit(1); }
