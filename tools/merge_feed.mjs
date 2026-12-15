@@ -1,4 +1,4 @@
-// Merges the nightly feed (official closes from public evening snapshots, S&P 500 from ravelab/l-etf) into
+// Merges the nightly feed (official closes from public evening snapshots, S&P 500 from tools/spx_csv.mjs) into
 // data/live.json. A day already closed from our own intraday prices keeps those prices (they are what the account
 // traded at); it only receives the official S&P 500 level if it had none.
 import fs from 'node:fs';

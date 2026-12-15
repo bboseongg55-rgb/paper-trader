@@ -52,14 +52,16 @@ jobs:
       - name: Collect once now
         if: steps.mode.outputs.mode == 'collect-now'
         run: node tools/collect.mjs --force
+      # a failure here must not skip the steps below (bonds, market history, earnings, the engine run and the save)
       - name: Evening closes from public snapshots
         if: steps.mode.outputs.mode == 'nightly'
+        continue-on-error: true
         run: |
           SINCE=$(date -u -d '21 days ago' +%F)
           AFTER=$(node -e "const s=require('./data/settings.json');const a=new Date(Date.now()-14*864e5).toISOString().slice(0,10);console.log(a>s.seedLast?a:s.seedLast)")
           git clone -q --filter=blob:none --no-checkout --shallow-since=$SINCE https://github.com/rreichel3/US-Stock-Symbols /tmp/uss
-          git clone -q --depth 1 --filter=blob:none --no-checkout https://github.com/ravelab/l-etf /tmp/letf
-          python3 tools/feed_live.py /tmp/uss /tmp/letf /tmp/feed.json $SINCE $AFTER
+          node tools/spx_csv.mjs /tmp/spx.csv
+          python3 tools/feed_live.py /tmp/uss /tmp/spx.csv /tmp/feed.json $SINCE $AFTER
           node tools/merge_feed.mjs /tmp/feed.json
       - name: Bond history (yields, currencies, bond ETFs and their distributions)
         if: steps.mode.outputs.mode == 'nightly' || steps.mode.outputs.mode == 'bonds-hist'
