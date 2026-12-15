@@ -1,10 +1,10 @@
 """Nightly price file for the '자동매매 연습장' app (data/live.json). No API key.
 
 Sources: github.com/rreichel3/US-Stock-Symbols (evening snapshot of the Nasdaq stock screener, one git commit per
-evening) and github.com/ravelab/l-etf data/index-sp.csv (S&P 500 close). An evening snapshot sometimes still shows the
+evening) and S&P 500 closes from tools/spx_csv.mjs (FRED SP500 and our own recorded closes; ravelab/l-etf before). An evening snapshot sometimes still shows the
 previous trading day, so each one is dated by linking its previous-close column to the evening before (exact match),
 with the S&P 500 move deciding where a link is missing. Closes are the next evening's previous-close values where known.
-Usage: python3 feed_live.py <uss_dir> <letf_dir> <out.json> <since YYYY-MM-DD> <after YYYY-MM-DD>
+Usage: python3 feed_live.py <uss_dir> <spx.csv | letf_dir> <out.json> <since YYYY-MM-DD> <after YYYY-MM-DD>
 Writes every trading day after <after>: raw close, the exchange's % change and market cap for stocks worth >= $15B.
 """
 import json, os, re, subprocess, sys, math
@@ -35,10 +35,16 @@ def num(s):
 
 # ── 1. trading calendar: S&P file dates, then weekdays that are not exchange holidays
 cal, spx = [], {}
-for line in subprocess.run(["git", "-C", LETF, "show", "HEAD:data/index-sp.csv"], capture_output=True, check=True, text=True).stdout.splitlines()[1:]:
+if os.path.isfile(LETF):   # a "date,close" CSV file (tools/spx_csv.mjs)
+    spx_lines = open(LETF).read().splitlines()
+    close_col = spx_lines[0].lower().split(",").index("close")
+else:                      # a clone of github.com/ravelab/l-etf (no longer readable since December 2026)
+    spx_lines = subprocess.run(["git", "-C", LETF, "show", "HEAD:data/index-sp.csv"], capture_output=True, check=True, text=True).stdout.splitlines()
+    close_col = 3
+for line in spx_lines[1:]:
     p = line.split(",")
-    if len(p) >= 4 and p[0] >= START:
-        cal.append(p[0]); spx[p[0]] = float(p[3])
+    if len(p) > close_col and p[0] >= START:
+        cal.append(p[0]); spx[p[0]] = float(p[close_col])
 d = date.fromisoformat(cal[-1]) + timedelta(days=1)
 while d <= date.today() + timedelta(days=1):
     if d.weekday() < 5 and d.isoformat() not in HOLIDAYS:
@@ -242,7 +248,7 @@ if LIVE_AFTER:
                 metaout[s_] = [re.sub(r"\s+(Common Stock|Class A Common Stock|Ordinary Shares|American Depositary Shares)\b.*$", "", name)[:40], meta[s_][1] or "기타"]
         if len(rows) >= 300:
             days.append({"date": dd, "spx": spx.get(dd), "rows": rows})
-    out = {"v": 2, "built": datetime.now(timezone.utc).isoformat(timespec="minutes"), "after": LIVE_AFTER, "src": "rreichel3/US-Stock-Symbols (Nasdaq screener) + ravelab/l-etf (S&P 500)",
+    out = {"v": 2, "built": datetime.now(timezone.utc).isoformat(timespec="minutes"), "after": LIVE_AFTER, "src": "rreichel3/US-Stock-Symbols (Nasdaq screener) + FRED SP500 (S&P 500)",
            "lastSnapshot": labels[-1], "lastStatus": status[labels[-1]][0], "meta": metaout, "days": days}
     with open(OUT, "w") as f:
         json.dump(out, f, separators=(",", ":"))
