@@ -107,7 +107,7 @@ function coinA(x) {
 }
 function perpA(x) {
   const lq = x.tok ? LQ['t:' + x.c] : null, px = (x.tok ? lq && lq.px : coinPx(x.c)) || x.px, pnl = x.side * x.qty * (px - x.entry), notional = x.qty * px;
-  return { pl: pnl, plr: x.entry > 0 ? x.side * (px / x.entry - 1) : null, id: 'p:' + x.c + (x.s === 'scalp' ? ':s' : ''), grp: '코인 선물', val: x.margin + pnl, tag: x.s === 'scalp' ? '초단타 공매도' : x.side > 0 ? '선물 매수' : '선물 공매도', title: assetName(x.c), sub: `${x.c} · ${fmt(x.qty, 6)}개 · 명목 ${usd(notional, 0)}`,
+  return { pl: pnl, plr: x.entry > 0 ? x.side * (px / x.entry - 1) : null, id: perpId(x), grp: '코인 선물', val: x.margin + pnl, tag: (x.s === 'scalp' ? '초단타 ' : x.s === 'mr' ? '평균회귀 ' : '선물 ') + (x.side > 0 ? '매수' : '공매도'), title: assetName(x.c), sub: `${x.c} · ${fmt(x.qty, 6)}개 · 명목 ${usd(notional, 0)}`,
     rb: usd(x.margin + pnl), rs: `${sgnUsd(pnl)} (${pct(x.side * (px / x.entry - 1))})`, rsC: cls(pnl), why: x.why,
     name: `${assetName(x.c)} 무기한 선물 ${x.side > 0 ? '매수' : '공매도'}`, px, liveAt: Date.now(), unit: '$', dp: px >= 1000 ? 0 : 2, pnl,
     entry: x.entry, entryL: x.side > 0 ? '평단' : '공매도 평단', lines: [{ v: x.stop, l: '손절' }], src: x.tok ? { k: 'kraken', pair: x.c + 'USD', tok: true } : { k: 'kraken', pair: KPAIR[x.c] || x.c + 'USD' }, note: x.side > 0 ? '가격이 오르면 이익' : '가격이 내리면 이익',
@@ -226,7 +226,7 @@ function wireHold() {
 const APER = [['1d', '1일'], ['1w', '1주'], ['1m', '1달'], ['3m', '3달'], ['1y', '1년']];
 const SPAN = { '1d': 1, '1w': 7, '1m': 30, '3m': 91, '1y': 365 };
 const aCache = {};
-let aPick = '1d', aPer = '1d', aScrub = false;
+let aPick = '1d', aPer = '1d', aScrub = false, aDrawn = '';
 let aType = (() => { try { return localStorage.getItem('pt.ctype') === 'candle' ? 'candle' : 'line'; } catch (e) { return 'line'; } })();
 const hasOHLC = (pts) => pts.length > 1 && pts.every((q) => q.o > 0 && q.h > 0 && q.l > 0);
 // candles: at most about 80 on screen (a year shows weekly candles), each from consecutive bars
@@ -350,10 +350,14 @@ function assetLive() {
   $('aInfo').innerHTML = x.rows.filter(Boolean).map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('');
   $('aSrc').textContent = [x.chartName, x.note].filter(Boolean).join(' · ');
   $('title').textContent = x.short || x.title;
-  if (!aScrub) drawAsset(x);
+  if (!aScrub && drawKey(x) !== aDrawn) drawAsset(x);   // the chart again only when its price or live time moved
 }
+// what the drawn chart shows: the holding, period, kind, its prices' fetch, and the live price and its time (coins carry
+// the current time as theirs, so to the 30 seconds that decide whether the live price is a point of its own)
+const drawKey = (x) => { const c = aCache[curAssetId() + '|' + aPer]; return [curAssetId(), aPer, aType, c && c.at, x.px, x.liveAt && Math.floor(x.liveAt / 30e3), !x.src.reg || marketOpen()].join('|'); };
 function drawAsset(x) {
   const el = $('aChart'), c = aCache[curAssetId() + '|' + aPer];
+  aDrawn = '';
   if (!el || !c) return;
   const asCandle = aType === 'candle' && (x.src.k === 'cnbc' || x.src.k === 'kraken') && hasOHLC(c.pts);
   const pts = asCandle ? candles(c.pts, aPer) : c.pts.slice();
@@ -363,6 +367,7 @@ function drawAsset(x) {
   else if (liveNow && x.liveAt > pts[pts.length - 1].t + 30e3) pts.push({ t: x.liveAt, v: x.px, live: true });
   const W = Math.floor(el.clientWidth), H = Math.floor(el.clientHeight);
   if (!W || !H) return;
+  aDrawn = drawKey(x);
   if (pts.length < 2) { el.innerHTML = `<div class="empty">${c.err ? '차트를 받지 못했습니다. 잠시 뒤 다시 받습니다' : '이 기간의 가격 기록이 없습니다'}</div>`; return; }
   let lo = Math.min(...pts.map((q) => (asCandle ? q.l : q.v))), hi = Math.max(...pts.map((q) => (asCandle ? q.h : q.v)));
   const span0 = hi - lo || Math.abs(hi) * 0.01 || 1, refs = [];

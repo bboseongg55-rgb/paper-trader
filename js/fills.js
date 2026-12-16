@@ -9,8 +9,10 @@ function derivFillRow(f) {
   return `<li><details><summary class="row"><span class="side ${sideCls}">${sideTxt}</span><span class="l"><b>${esc(f.kind === 'fut' ? f.name.replace(/ 선물$/, '') : f.name)}<span class="tag">${kind}</span></b><span>${f.key ? esc(f.key) + ' · ' : ''}${sub}</span></span><span class="r">${right}<span class="muted">${esc(etTime(f.t))}</span></span></summary>
     ${more([['종목', esc(f.name)], ['체결가', f.kind === 'fut' ? fmt(f.px, 4) : usd(f.px)], ['수량', f.kind === 'els' ? '1건' : `${Math.abs(f.qty)}계약`], ['수수료·슬리피지', usd(f.fee || 0)], f.why ? ['이유', esc(f.why)] : null, f.pnl != null ? ['손익', sgnUsd(f.pnl)] : null])}</details></li>`;
 }
+const coinSide = (s) => (s === 'buy' || s === 'cover' ? 'buy' : s === 'sell' || s === 'short' ? 'sell' : '');
 function coinFillRow(f) {
-  const sideTxt = f.side === 'arb' ? '차익' : f.side === 'move' ? '이동' : f.side === 'buy' ? '매수' : '매도', sideCls = f.side === 'sell' ? 'sell' : f.side === 'buy' ? 'buy' : '';
+  // a short's buy-back (cover) counts with the buys, a short sale with the sells
+  const sideTxt = { arb: '차익', move: '이동', buy: '매수', cover: '되사기', short: '공매도' }[f.side] || '매도', sideCls = coinSide(f.side);
   const unit = f.s === 'tok' ? '주' : '개';
   const sub = f.side === 'arb' ? `${esc(VN(f.buyAt))} → ${esc(VN(f.sellAt))}` : f.side === 'move' ? `${esc(VN(f.from))} → ${esc(VN(f.to))}` : `${fmt(f.qty, 6)}${unit} · ${usd(f.px)}`;
   const right = f.pnl != null ? `<b class="${cls(f.pnl)}">${sgnUsd(f.pnl)}</b>` : f.side === 'move' ? `<b>−${usd(f.fee)}</b>` : `<b>${usd(f.qty * f.px)}</b>`;
@@ -23,7 +25,7 @@ function allFills() {
   const out = [];
   for (const o of S.orders || []) out.push({ ms: etMs(o.date, o.time || '16:00'), side: o.side, fee: o.fee || 0, html: fillRow(o) });
   if (S.deriv) for (const f of S.deriv.fills || []) out.push({ ms: f.t, side: f.side, fee: f.fee || 0, html: derivFillRow(f) });
-  if (funded()) for (const f of CV.fills || []) out.push({ ms: f.t, side: f.side, fee: f.fee || 0, html: coinFillRow(f) });
+  if (funded()) for (const f of CV.fills || []) out.push({ ms: f.t, side: coinSide(f.side) || f.side, fee: f.fee || 0, html: coinFillRow(f) });
   return out.sort((x, y) => y.ms - x.ms);
 }
 function fillRow(o) {
