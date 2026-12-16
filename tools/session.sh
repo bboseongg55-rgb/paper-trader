@@ -17,7 +17,14 @@ while :; do
   echo "$DATE $HM ${OUT:0:260}"
   if echo "$OUT" | grep -q '"changed":true'; then
     node tools/markets.mjs 2>&1 | tail -1 | cut -c1-200
-    node tools/run.mjs 2>&1 | tail -1 | cut -c1-260
+    RUN=$(node tools/run.mjs 2>&1); RC=$?
+    echo "${RUN##*$'\n'}" | cut -c1-260
+    if [ "$RC" -ne 0 ]; then
+      # the engine stopped partway: put back what it may have half-written, so the book, the allocator and the page's
+      # state never disagree; the prices collected above are still saved and the next tick runs the engine again
+      echo "engine run failed (exit $RC): $(echo "$RUN" | grep -m1 -iE 'error|at ' | cut -c1-200)"
+      git checkout -- data/book.json data/alloc.json data/verify.json data/evolution.json data/deriv data/dirs.json data/state.json data/held.json data/summary.json 2>/dev/null || true
+    fi
     # the held stocks' news, about every 30 minutes (tools/news.mjs)
     MM=$((10#${HM:3:2})); if [ $((MM % 30)) -lt 5 ]; then node tools/news.mjs 2>&1 | tail -1 | cut -c1-200; fi
     bash tools/save.sh session || true

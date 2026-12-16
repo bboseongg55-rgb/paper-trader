@@ -17,10 +17,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 75
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
-          node-version: 20
+          node-version: 22
       # the long fetch saves as it goes and stops itself after LONG_MIN minutes; if a step still runs over, what it has
       # written is committed anyway and the next run continues from there
       - name: Fetch history
