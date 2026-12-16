@@ -155,7 +155,7 @@ function wireStmt(rowsC) {
 }
 function renderProfit() {
   const a = S.account;
-  if (!a) { $('v-profit').innerHTML = '<p class="empty-row">연습 계좌가 아직 시작되지 않았습니다.</p>'; return; }
+  if (!a || !(a.equity || []).length) { $('v-profit').innerHTML = '<p class="empty-row">연습 계좌가 아직 시작되지 않았습니다.</p>'; return; }
   const last = a.equity[a.equity.length - 1], st = a.stats || {};
   const total = totalNow() - S.capital;
   const rowsC = a.equity.map((e) => ({ date: e.date, time: e.time, prov: e.prov, eq: e.eq + otherAt(e) }));

@@ -39,7 +39,9 @@ const clock = (iso) => { try { return new Intl.DateTimeFormat('ko-KR', { timeZon
 function setLive() {
   const on = marketOpen(), lq = Object.values(LQ).reduce((m, q) => Math.max(m, q.t || 0), 0), fresh = Date.now() - lq < 120e3;
   $('live').className = 'live' + (on || fresh || (funded() && wsOk) ? ' on' : '');
-  $('live').lastElementChild.textContent = S ? `${on ? '장중' : '장 마감'}${fresh || wsOk ? ' · 실시간' : funded() ? ' · 코인 24시간' : ''} · ${clock(new Date(Math.max(lq, Date.parse(S.built) || 0)).toISOString())}` : '불러오는 중';
+  // the account file's own time, with its date whenever that is not today in New York (an old copy must not look current)
+  const bt = S ? Date.parse(S.built) || 0 : 0, bd = bt ? etDate(bt) : '', old = bd && bd !== nyNow().date;
+  $('live').lastElementChild.textContent = S ? `${on ? '장중' : '장 마감'}${fresh || wsOk ? ' · 실시간' : funded() ? ' · 코인 24시간' : ''} · ${old ? `${md(bd)} ${clock(new Date(bt).toISOString())} 기준` : clock(new Date(Math.max(lq, bt)).toISOString())}` : '불러오는 중';
 }
 
 // ── tabs
@@ -72,6 +74,8 @@ const live = {};
 const funded = () => !!(CV && CV.funded > 0);
 const coinPx = (c) => (live[c] > 0 ? live[c] : CV && CV.last && CV.last[c] > 0 ? CV.last[c] : 0);
 // a perpetual future: its margin plus the move since entry (fees and funding were paid from the dollars), coins at the live price
+// a perpetual future's id: its coin and its method (a trend and a mean-reversion perpetual can hold the same coin)
+const perpId = (x) => 'p:' + x.c + ':' + (x.s || (x.tok ? 'tok' : 'trend'));
 const perpVal = (p) => (p.margin || 0) + p.side * p.qty * ((!p.tok && live[p.c] > 0 ? live[p.c] : p.px || p.entry) - p.entry);
 const cryptoLive = () => (funded() ? CV.usd + (CV.hold || []).reduce((t, h) => t + h.qty * coinPx(h.c), 0) + (CV.toks || []).reduce((t, x) => t + (x.value || 0), 0)
   + (CV.perps || []).reduce((t, p) => t + perpVal(p), 0) : 0);   // dollars, coins at live prices, tokens as last saved, perpetual futures
@@ -92,7 +96,7 @@ function etMs(d, hm) {                  // a New York date and HH:MM as a moment
   return h === H ? guess : guess - 3600e3;
 }
 const rowMs = (e) => etMs(e.date, e.time || '16:00');
-const stockNow = () => { const a = S.account, l = a.equity[a.equity.length - 1]; return l.eq + (a.flowsAfter || 0) + (a.liveD || 0); };
+const stockNow = () => { const a = S.account, l = a.equity[a.equity.length - 1]; return (l ? l.eq : S.capital || 0) + (a.flowsAfter || 0) + (a.liveD || 0); };   // no closes yet: the starting money
 // money between the parts of the account: left the stock book but not yet in the 24-hour part, or the reverse
 const inTransit = () => { const got = new Set(((CV && CV.transfers) || []).map((t) => t.id)); return ((S && S.alloc && S.alloc.transfers) || []).reduce((x, t) => x + (t.to === 'crypto' && t.stockDone && !got.has(t.id) ? t.amount : t.from === 'crypto' && !t.stockDone && got.has(t.id) ? t.amount : 0), 0); };
 const derivNow = () => (S && S.deriv ? S.deriv.eq + (S.deriv.liveD || 0) : 0);

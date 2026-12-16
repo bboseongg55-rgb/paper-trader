@@ -18,7 +18,7 @@ function allocation() {
   add('fut', '선물', dv ? dv.fut.map((f) => it(f.name.replace(/ 선물$/, ''), `${f.key} · ${f.qty > 0 ? '매수' : '매도'} ${Math.abs(f.qty)}계약 · 금액은 증거금`, f.margin, 'f:' + f.key)) : [], 'var(--s4)');
   add('opt', '옵션', dv ? dv.opt.map((o) => { const x = optKind(o); return it(x.title, `${x.tag} ${o.n}계약 · ${o.side === 'hedge' ? '평가액' : o.side === 'csp' ? '금액은 담보' : '금액은 손실 한도'}`, optTied(o), 'o:' + o.id); }) : [], 'var(--s5)');
   add('els', 'ELS', dv ? dv.els.map((e) => it(`ELS 연 ${fmt(e.coupon * 100, 1)}%`, `S&P 500·나스닥 100 · 가입 ${usd(e.amount, 0)}`, e.value, 'e:' + e.id)) : [], 'var(--s6)');
-  add('perp', '코인 선물', funded() ? (CV.perps || []).map((x) => it(`${assetName(x.c)} ${x.s === 'scalp' ? '초단타 ' : ''}${x.side > 0 ? '매수' : '공매도'}`, `${x.c} · 무기한 선물 ${x.lev}배 한도 · 금액은 증거금+평가손익`, x.margin + x.side * x.qty * (x.tok ? x.px : coinPx(x.c)) - x.side * x.qty * x.entry, 'p:' + x.c + (x.s === 'scalp' ? ':s' : ''))) : [], '#0e9aa7');
+  add('perp', '코인 선물', funded() ? (CV.perps || []).map((x) => it(`${assetName(x.c)} ${x.s === 'scalp' ? '초단타 ' : x.s === 'mr' ? '평균회귀 ' : ''}${x.side > 0 ? '매수' : '공매도'}`, `${x.c} · 무기한 선물 ${x.lev}배 한도 · 금액은 증거금+평가손익`, x.margin + x.side * x.qty * (x.tok ? x.px : coinPx(x.c)) - x.side * x.qty * x.entry, perpId(x))) : [], '#0e9aa7');
   add('tok', '토큰화 주식', funded() ? (CV.toks || []).map((t) => it(`${t.name} 토큰`, `${t.s} · ${fmt(t.qty, 4)}주`, t.value || 0, 't:' + t.s)) : [], 'var(--s7)');
   if (a.hedge) add('hedge', '헷지', [it(hedgeOf(a.hedge).name, `보유 주식의 ${Math.round((a.hedge.ratio || 0) * 100)}% 안쪽 · ${hedgeOf(a.hedge).does}`, a.hedge.value, 'h:SH')], 'var(--s-other)');
   // the cash is what is left of each part once its holdings are counted
@@ -242,7 +242,7 @@ function wireCmp() {
 }
 function renderAccount() {
   const a = S.account;
-  if (!a) { $('v-account').innerHTML = '<p class="empty-row">연습 계좌가 아직 시작되지 않았습니다.</p>'; return; }
+  if (!a || !(a.equity || []).length) { $('v-account').innerHTML = '<p class="empty-row">연습 계좌가 아직 시작되지 않았습니다.</p>'; return; }
   const eqs = a.equity, last = eqs[eqs.length - 1];
   const prevClose = eqs.length > 1 ? eqs[eqs.length - 2].eq : S.capital;
   const cashNow = last.cash + (a.flowsAfter || 0), total = totalNow();

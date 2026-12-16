@@ -16,12 +16,7 @@ const KPAIR = { BTC: 'XBTUSD', ETH: 'ETHUSD', SOL: 'SOLUSD' };
 //    30 seconds otherwise, in the same request as the holdings). Yields show their change in points, the rest in percent
 const BOARD = [['.SPX', 'S&P 500', 2], ['.NDX', '나스닥 100', 2], ['.RUT', '러셀 2000', 2], ['.VIX', 'VIX(변동성)', 2], ['US10Y', '미 10년물 금리', 3, '%'], ['.DXY', '달러 인덱스', 2]];
 let MK = null;
-async function loadMarkets() {
-  for (const u of [RAW ? RAW.replace(/state\.json$/, 'markets.json') : null, 'data/markets.json'].filter(Boolean)) {
-    try { const r = await fetch(u + '?ts=' + Date.now(), { cache: 'no-store' }); if (r.ok) { const v = await r.json(); if (v && v.ix) return v; } } catch (e) { /* next */ }
-  }
-  return null;
-}
+const loadMarkets = () => getData('markets.json', (v) => !!(v && v.ix));   // getData: js/main.js
 function boardQuote(sym) {
   const l = LQ[sym], m = MK && MK.ix && MK.ix[sym];
   if (l && l.px > 0) return { px: l.px, prev: l.prev > 0 ? l.prev : m && m.prev };

@@ -44,32 +44,47 @@ function render() {
   showView();
 }
 
-// ── data: the newest account file straight from the repository, the published copy as the fallback
-const RAW = (() => {
+// ── data: the newest files straight from the repository, the published copy as the fallback. raw.githubusercontent
+//    keeps a branch's files up to 5 minutes (it ignores ?ts= and no-cache), so the newest commit on main comes from
+//    GitHub's API and the files are read at that commit, a path that never goes stale. The API answers 60 calls an hour
+//    per address without a sign-in: one call a minute for every poll together, and 10 minutes' pause after a 403/429
+const GH = (() => {
   const m = /^([^.]+)\.github\.io$/.exec(location.hostname), repo = location.pathname.split('/').filter(Boolean)[0];
-  return m && repo ? `https://raw.githubusercontent.com/${m[1]}/${repo}/main/data/state.json` : null;
+  return m && repo ? { o: m[1], r: repo } : null;
 })();
+let ghSha = null, ghAt = 0, ghWait = 0, ghP = null;
+function mainSha() {
+  const now = Date.now();
+  if (!GH || ghP || now < ghWait || now - ghAt < 60e3) return ghP || Promise.resolve(ghSha);   // ghSha is null while paused
+  ghAt = now;
+  return (ghP = (async () => {
+    try {
+      const r = await fetch(`https://api.github.com/repos/${GH.o}/${GH.r}/commits/main`, { cache: 'no-store', headers: { Accept: 'application/vnd.github.sha' } });
+      if (r.status === 403 || r.status === 429) ghWait = Date.now() + 600e3;
+      const t = r.ok ? (await r.text()).trim() : '';
+      ghSha = /^[0-9a-f]{40}$/.test(t) ? t : null;
+    } catch (e) { ghSha = null; } finally { ghP = null; }
+    return ghSha;               // none: main's own address, as before
+  })());
+}
+async function getData(p, ok) {         // data/<p>: at the newest commit (or main), then the published copy; the first that passes ok
+  const sha = await mainSha(), ts = '?ts=' + Date.now();
+  for (const u of [GH ? `https://raw.githubusercontent.com/${GH.o}/${GH.r}/${sha || 'main'}/data/${p}${sha ? '' : ts}` : null, 'data/' + p + ts].filter(Boolean)) {
+    try { const r = await fetch(u, { cache: 'no-store' }); if (r.ok) { const v = await r.json(); if (ok(v)) return v; } } catch (e) { /* next */ }
+  }
+  return null;
+}
+// a copy is taken only when it is newer than the one shown: a lagging cache or the published copy can be older
+const stampOf = (x, k) => { const v = x && x[k]; return typeof v === 'number' ? v : Date.parse(v); };
+const newer = (n, o, k) => !o || (stampOf(n, k) > 0 && !(stampOf(o, k) >= stampOf(n, k)));
 async function load() {
-  if (RAW) {
-    try { const r = await fetch(RAW + '?ts=' + Date.now(), { cache: 'no-store' }); if (r.ok) return await r.json(); } catch (e) { /* fall back */ }
-  }
-  const r = await fetch('data/state.json?ts=' + Date.now(), { cache: 'no-store' });
-  if (!r.ok) throw new Error('계좌 파일을 받지 못했습니다 (' + r.status + ')');
-  return r.json();
+  const v = await getData('state.json', (x) => !!x);
+  if (!v) throw new Error('계좌 파일을 받지 못했습니다.');
+  return v;
 }
-const RAWC = RAW ? RAW.replace(/state\.json$/, 'crypto/view.json') : null;
-async function loadCrypto() {
-  for (const u of [RAWC, 'data/crypto/view.json'].filter(Boolean)) {
-    try { const r = await fetch(u + '?ts=' + Date.now(), { cache: 'no-store' }); if (r.ok) { const v = await r.json(); if (v && v.v) return v; } } catch (e) { /* next */ }
-  }
-  return null;
-}
-async function loadRD() {
-  for (const u of [RAW ? RAW.replace(/state\.json$/, 'rd.json') : null, 'data/rd.json'].filter(Boolean)) {
-    try { const r = await fetch(u + '?ts=' + Date.now(), { cache: 'no-store' }); if (r.ok) { const v = await r.json(); if (v && Array.isArray(v.log)) return v; } } catch (e) { /* next */ }
-  }
-  return null;
-}
+const loadCrypto = () => getData('crypto/view.json', (v) => !!(v && v.v));
+const loadRD = () => getData('rd.json', (v) => !!(v && Array.isArray(v.log)));
+const takeMK = (m) => { if (m && newer(m, MK, 'at')) { MK = m; renderBoard(); } };
 async function refreshRD() {
   const v = await loadRD();
   if (v && JSON.stringify(v) !== JSON.stringify(RD)) { RD = v; if (S) render(); }
@@ -96,21 +111,22 @@ function rebaseView(st) {
 async function refresh() {
   try {
     const st = await load();
-    if (!S || st.built !== S.built) { S = rebaseView(st); applyLive(); render(); } else setLive();
+    if (newer(st, S, 'built')) { S = rebaseView(st); applyLive(); render(); } else setLive();
   } catch (e) { /* keep the last good state */ }
 }
 async function refreshCrypto() {
   const v = await loadCrypto();
-  if (v && (!CV || v.at !== CV.at)) { CV = v; if (S) { applyLive(); renderAccount(); renderFills(); renderProfit(); renderTeam(); showView(); } coinBasis(); }
+  if (v && newer(v, CV, 'at')) { CV = v; if (S) { applyLive(); renderAccount(); renderFills(); renderProfit(); renderTeam(); showView(); } coinBasis(); }
   startWS();
 }
 async function main() {
   showView();
-  loadMarkets().then((m) => { if (m) { MK = m; renderBoard(); } });
-  try { const [st, cv, rd] = await Promise.all([load(), loadCrypto(), loadRD()]); CV = cv; RD = rd; S = rebaseView(st); lastV = viewKey(); render(); startWS(); coinBasis(); livePoll(); setInterval(livePoll, 1000); }
+  loadMarkets().then(takeMK);
+  try { const [st, cv, rd] = await Promise.all([load(), loadCrypto(), loadRD()]); CV = cv; RD = rd; S = rebaseView(st); lastV = viewKey(); render(); startWS(); coinBasis(); livePoll(); }
   catch (err) { $('loading').textContent = '불러오지 못했습니다: ' + (err.message || err) + ' 잠시 뒤 새로 고침해 주세요.'; }
+  setInterval(livePoll, 1000);        // from the start: it waits until an account is loaded
   setInterval(() => { if (document.visibilityState === 'visible') refreshRD(); }, 600000);
-  setInterval(() => { if (document.visibilityState === 'visible') { refresh(); loadMarkets().then((m) => { if (m) { MK = m; renderBoard(); } }); } }, 60000);
+  setInterval(() => { if (document.visibilityState === 'visible') { refresh(); loadMarkets().then(takeMK); } }, 60000);
   setInterval(() => { if (document.visibilityState === 'visible') refreshCrypto(); }, 20000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { refresh(); refreshCrypto(); } });
 }
