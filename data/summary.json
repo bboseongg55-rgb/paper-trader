@@ -1,25 +1,25 @@
 {
- "built": "2026-12-16T14:55:24.538Z",
+ "built": "2026-12-16T15:00:26.811Z",
  "asOf": {
   "date": "2026-12-16",
-  "time": "09:55",
+  "time": "10:00",
   "prov": true
  },
  "regime": "하락 추세 (200일선 아래)",
  "account": {
   "equity": {
    "date": "2026-12-16",
-   "eq": 524688.94,
+   "eq": 524754.56,
    "cash": 33439.21,
    "hedge": 0,
    "n": 10,
-   "dd": 0.0781,
-   "bench": 527226.23,
-   "time": "09:55",
+   "dd": 0.078,
+   "bench": 527801.39,
+   "time": "10:00",
    "prov": true
   },
-  "ret": -0.046020109090909145,
-  "bench": -0.04140685454545456,
+  "ret": -0.04590079999999985,
+  "bench": -0.040361109090909064,
   "trades": 16,
   "fees": 17.75,
   "open": [
@@ -27,25 +27,25 @@
     "sym": "MPC",
     "qty": 119,
     "entry": 360.46,
-    "price": 333.47,
+    "price": 330.5,
     "stop": 326.04,
-    "pnl": -3211.82
+    "pnl": -3565.25
    },
    {
     "sym": "PSX",
     "qty": 230,
     "entry": 242.87,
-    "price": 230.66,
+    "price": 229.08,
     "stop": 224.99,
-    "pnl": -2808.9
+    "pnl": -3172.3
    },
    {
     "sym": "RVMD",
     "qty": 177,
     "entry": 174.77,
-    "price": 176.14,
+    "price": 176.35,
     "stop": 151.52,
-    "pnl": 241.68
+    "pnl": 278.85
    },
    {
     "sym": "GPN",
@@ -67,41 +67,41 @@
     "sym": "SN",
     "qty": 189,
     "entry": 240.72,
-    "price": 237.77,
+    "price": 239.48,
     "stop": 223.13,
-    "pnl": -557.64
+    "pnl": -234.45
    },
    {
     "sym": "GMAB",
     "qty": 1119,
     "entry": 52.91,
-    "price": 52.66,
+    "price": 52.64,
     "stop": 49.35,
-    "pnl": -282.95
+    "pnl": -305.33
    },
    {
     "sym": "OKTA",
     "qty": 309,
     "entry": 207.18,
-    "price": 206.28,
+    "price": 207.06,
     "stop": 194.45,
-    "pnl": -277.16
+    "pnl": -36.14
    },
    {
     "sym": "ONC",
     "qty": 181,
     "entry": 434.74,
-    "price": 444.61,
+    "price": 445.48,
     "stop": 416.93,
-    "pnl": 1785.69
+    "pnl": 1943.16
    },
    {
     "sym": "U",
     "qty": 121,
     "entry": 47.98,
-    "price": 45.78,
+    "price": 46.16,
     "stop": 44.15,
-    "pnl": -265.95
+    "pnl": -219.97
    }
   ],
   "lastTrades": [
@@ -161,19 +161,13 @@
  },
  "signals": [
   {
-   "sym": "VEEV",
-   "pb": "pb",
-   "taken": false,
-   "why": "장 마감 무렵 다시 판단"
-  },
-  {
    "sym": "THC",
    "pb": "rt",
    "taken": false,
    "why": "장 마감 무렵 다시 판단"
   },
   {
-   "sym": "REGN",
+   "sym": "VEEV",
    "pb": "pb",
    "taken": false,
    "why": "장 마감 무렵 다시 판단"
@@ -185,13 +179,13 @@
    "why": "장 마감 무렵 다시 판단"
   },
   {
-   "sym": "ACN",
+   "sym": "ROIV",
    "pb": "pb",
    "taken": false,
    "why": "장 마감 무렵 다시 판단"
   },
   {
-   "sym": "ROIV",
+   "sym": "ACN",
    "pb": "pb",
    "taken": false,
    "why": "장 마감 무렵 다시 판단"
@@ -203,19 +197,25 @@
    "why": "장 마감 무렵 다시 판단"
   },
   {
-   "sym": "VLTO",
-   "pb": "pb",
-   "taken": false,
-   "why": "장 마감 무렵 다시 판단"
-  },
-  {
    "sym": "DLTR",
    "pb": "rt",
    "taken": false,
    "why": "장 마감 무렵 다시 판단"
   },
   {
+   "sym": "VLTO",
+   "pb": "pb",
+   "taken": false,
+   "why": "장 마감 무렵 다시 판단"
+  },
+  {
    "sym": "ADP",
+   "pb": "pb",
+   "taken": false,
+   "why": "장 마감 무렵 다시 판단"
+  },
+  {
+   "sym": "FOXA",
    "pb": "pb",
    "taken": false,
    "why": "장 마감 무렵 다시 판단"
