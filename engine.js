@@ -142,6 +142,9 @@
     // Only trades already closed count, so a backtest never sees the future.
     journal: { min: 20, k: 15, slope: 0.6, lo: 0.5, hi: 1.5 },
   };
+  // the least daily swing a stock's stop and size assume: a stale or pinned price (a name being bought out) can show a
+  // 20-day swing of 0.2%, which put a stop $0.41 under the fill (PTC, 2026-12). Bonds keep their own, smaller swing.
+  const VOL_FLOOR = 0.01;
   // what the journal records for a buy (the labels for the account screen)
   const JOURNAL_LABEL = {
     rs: { name: '상대강도', top: '상위 10%', high: '상위 25%', mid: '그 아래' },
@@ -183,6 +186,7 @@
     const known = new Set(S.map((x) => companyKey(x.n)));
     const meta = (live && live.meta) || {};
     const lastRaw = S.map((x) => { for (let i = x.c.length - 1; i >= 0; i--) if (isNum(x.c[i])) return x.c[i]; return NaN; });
+    const lastCap = S.map(() => NaN);                // the exchange's market cap on the stock's last live day (none in the seed)
     const notes = [];
     const lastSeed = dates[dates.length - 1];
     const liveList = Array.isArray(live) ? live : (live && live.days) || [];
@@ -204,12 +208,13 @@
           known.add(companyKey(m[0]));
           i = S.length; bySym.set(sym, i);
           S.push({ s: sym, n: m[0] || sym, sec: m[1] || '기타', c: new Array(t + 1).fill(NaN), e: new Array(t + 1).fill(0) });
-          lastRaw.push(NaN);
+          lastRaw.push(NaN); lastCap.push(NaN);
         }
         const x = S[i];
         const px = r[0], pct = r[1];
         // split check: the raw price jump is a clean split ratio, either after removing the exchange's reported
-        // change or by itself (the exchange does not always adjust its own % change on the split day)
+        // change or by itself (the exchange does not always adjust its own % change on the split day). By itself only when the
+        // market cap held (a split leaves it unchanged; a real 50% crash halves it) or the exchange gave no % change
         if (isNum(lastRaw[i])) {
           const raw = px / lastRaw[i];
           const rep = isNum(pct) ? 1 + pct / 100 : NaN;
@@ -217,14 +222,15 @@
           const nearF = isNum(f) ? nearestSplit(f) : NaN, nearR = nearestSplit(raw);
           let factor = NaN;
           if (isNum(f) && Math.abs(f - 1) > 0.15 && Math.abs(f / nearF - 1) < 0.06) factor = nearF;
-          else if (Math.abs(Math.log(raw)) > Math.log(1.8) && Math.abs(raw / nearR - 1) < 0.03) factor = nearR;
+          else if (Math.abs(Math.log(raw)) > Math.log(1.8) && Math.abs(raw / nearR - 1) < 0.03
+            && (!isNum(pct) || (lastCap[i] > 0 && r[2] > 0 && Math.abs(r[2] / lastCap[i] - 1) < 0.1))) factor = nearR;
           if (isNum(factor)) {
             for (let j = 0; j < t; j++) if (isNum(x.c[j])) x.c[j] *= factor;
             notes.push({ date: day.date, sym, split: round(1 / factor, 3) });
             splitAdj.push({ sym, t, factor });
           }
         }
-        x.c[t] = px; lastRaw[i] = px;
+        x.c[t] = px; lastRaw[i] = px; lastCap[i] = isNum(r[2]) ? r[2] : NaN;
         x.e[t] = (r[2] >= 20 && px >= 5) ? 1 : 0;
       }
       spx.push(isNum(day.spx) ? day.spx : NaN);
@@ -269,7 +275,9 @@
       for (const dt in intra) {
         const t = dates.indexOf(dt), doc = intra[dt];
         if (t < 0 || !doc) continue;
-        const refs = new Map(), refOf = (i) => { if (!refs.has(i)) refs.set(i, lastClose(i, t)); return refs.get(i); };
+        // the closes are already split-adjusted, a quote from before a split is not yet: put the close on the quote's scale first
+        const unadj = (i) => splitAdj.reduce((m, a) => (a.t > t && symIdx.get(a.sym) === i ? m * a.factor : m), 1);
+        const refs = new Map(), refOf = (i) => { if (!refs.has(i)) refs.set(i, lastClose(i, t) / unadj(i)); return refs.get(i); };
         let bad = 0;
         let list = [];
         if (Array.isArray(doc)) {
@@ -755,6 +763,7 @@
     let mInt = 0;                                   // margin interest paid
     let rpInt = 0;                                  // RP interest received on idle cash
     const isBond = (i) => D.S[i].kind === 'bond';
+    const sv = (x, t) => Math.max(x.vol[t], VOL_FLOOR);   // the swing that stops and sizes use (with its floor)
     const bpow = (eq) => Math.max(0, cash - (1 + FIXED.shortMargin) * shortLiab() + (P.lev - 1) * eq);   // buying power: cash (less what shorts tie up), plus margin when leverage is allowed
     const ev0 = BS ? BS.ev : opts.evidence;
     const ev = Object.assign({ fake: [], pb: [], gap: [], mkt: [], noise_bo: [], noise_pb: [], tbo: [], tpb: [], trail: [], hold: [], dtq: [], dtf: [], hedge: [] }, ev0 ? JSON.parse(JSON.stringify(ev0)) : {});
@@ -1018,7 +1027,7 @@
                 const x = D.S[cd.i], v = px[cd.i];
                 if (positions.filter((p) => p.pb === 'dt' && D.S[p.i].sec === x.sec).length >= 2) continue;
                 const fill = v * (1 + FIXED.slip);
-                const stop = fill * (1 - P.dtStopK * x.vol[t - 1]);
+                const stop = fill * (1 - P.dtStopK * sv(x, t - 1));
                 const perShare = fill - stop;
                 const risk = prevEq * FIXED.riskPct * FIXED.dtRiskMult * riskState.mult * riskMul('dt');
                 let qty = Math.floor(risk / perShare);
@@ -1028,7 +1037,7 @@
                 const feeIn = catFee(qty);
                 cash -= qty * fill + feeIn;
                 heat += qty * perShare;
-                positions.push({ id: ++idSeq, i: cd.i, pb: 'dt', t0: t, k0: k, et: tm, fill, qty, stop, stop0: stop, R1: perShare, atr: x.vol[t - 1] * v, maxC: v, mfeR: 0, miss: 0, lastPx: v, feeIn,
+                positions.push({ id: ++idSeq, i: cd.i, pb: 'dt', t0: t, k0: k, et: tm, fill, qty, stop, stop0: stop, R1: perShare, atr: sv(x, t - 1) * v, maxC: v, mfeR: 0, miss: 0, lastPx: v, feeIn,
                   why: `장중 ${tm} 그날 고점 돌파 · 전일 대비 ${pctS(cd.up)}(S&P 500보다 ${(cd.score * 100).toFixed(1)}%p 강함) · 상대강도 상위 ${Math.max(1, 100 - x.rs[t - 1])}%`, ctx: ctxAt(t - 1) });
                 held.add(cd.i);
                 dtDone.add(cd.i);
@@ -1257,7 +1266,7 @@
           if (opened >= FIXED.maxNewPerDay) { sig.why = `하루 신규 ${FIXED.maxNewPerDay}종목 한도`; continue; }
           if (positions.filter((p) => LONGS.includes(p.pb) && p.pb !== 'mo').length >= FIXED.maxPositions) { sig.why = `보유 ${FIXED.maxPositions}종목 한도`; continue; }
           if (positions.filter((p) => D.S[p.i].sec === x.sec).length >= FIXED.sectorMax) { sig.why = `같은 업종 ${FIXED.sectorMax}종목 한도`; continue; }
-          const atr = x.vol[t] * c;
+          const atr = sv(x, t) * c;
           const fill = c * (1 + FIXED.slip);
           const k = cd.pb === 'bo' ? P.stopK_bo : cd.pb === 'ea' ? EK.stopK : P.stopK_pb;
           const stop = CHB.has(cd.pb) ? Math.min(fill - CK.stopMin * atr, Math.max(fill - CK.stopMax * atr, cd.ch.bot - CK.stopPad * atr)) : fill - k * atr;
@@ -1302,7 +1311,7 @@
           if (nOpen >= FIXED.maxNewPerDay) { sig.why = `하루 신규 ${FIXED.maxNewPerDay}종목 한도`; continue; }
           if (positions.filter((p) => p.dir === -1).length >= FIXED.shortMax) { sig.why = `공매도 ${FIXED.shortMax}종목 한도`; continue; }
           if (positions.filter((p) => D.S[p.i].sec === x.sec).length >= FIXED.sectorMax) { sig.why = `같은 업종 ${FIXED.sectorMax}종목 한도`; continue; }
-          const atr = x.vol[t] * c, fill = c * (1 - FIXED.slip), stop = fill + P.stopK_bo * atr, perShare = stop - fill;
+          const atr = sv(x, t) * c, fill = c * (1 - FIXED.slip), stop = fill + P.stopK_bo * atr, perShare = stop - fill;
           let qty = Math.floor((eq * FIXED.riskPct * mult * riskMul('sb')) / perShare);
           qty = Math.min(qty, Math.floor((P.maxPosW * eq) / fill), Math.floor(bpow(eq) / (FIXED.shortMargin * fill)));
           if (heat + qty * perShare > FIXED.heatMax * eq) qty = Math.floor(Math.max(0, FIXED.heatMax * eq - heat) / perShare);
@@ -1334,7 +1343,7 @@
           if (nOpen >= FIXED.maxNewPerDay) { sig.why = `하루 신규 ${FIXED.maxNewPerDay}종목 한도`; continue; }
           if (positions.filter((p) => p.dir === -1).length >= FIXED.shortMax) { sig.why = `공매도 ${FIXED.shortMax}종목 한도`; continue; }
           if (positions.filter((p) => D.S[p.i].sec === x.sec).length >= FIXED.sectorMax) { sig.why = `같은 업종 ${FIXED.sectorMax}종목 한도`; continue; }
-          const atr = x.vol[t] * c, fill = c * (1 - FIXED.slip);
+          const atr = sv(x, t) * c, fill = c * (1 - FIXED.slip);
           const stop = Math.max(fill + CK.stopMin * atr, Math.min(fill + CK.stopMax * atr, g.top + CK.stopPad * atr)), perShare = stop - fill;
           if (g.tgt != null && fill - g.tgt < CK.minRoom * perShare) { sig.why = `아래 다음 지지선(${round(g.tgt, 2)})이 ${CK.minRoom}R 안쪽이라 쉼`; continue; }
           const tgt = g.tgt != null ? g.tgt : fill - CK.tgtR * perShare;
@@ -1352,11 +1361,14 @@
       }
       // momentum: on a rebalance day sell holdings that left the top `keep`, then buy the top `top` (the ranking is from
       // today's close; the fills are at it, like the other close-time buys)
-      // every 21 trading days, and at once whenever the method holds nothing (a new account, or after every name stopped out)
-      if (momOn && !prov && can('mo') && (t % MK.every === 0 || !positions.some((p) => p.pb === 'mo'))) {
+      // every 21 trading days, and at once whenever the method holds nothing (a new account, or after every name stopped out).
+      // The sells run for what is held even after the method left the verified list; only the buys need it. A sale here
+      // is learned from at once, like the other exits (the day's learning has already run).
+      const moHeld = positions.some((p) => p.pb === 'mo');
+      if (momOn && !prov && (can('mo') || moHeld) && (t % MK.every === 0 || !moHeld)) {
         const lst = momRank(D, t), keep = new Set(lst.slice(0, MK.keep)), MO = momAux(D);
-        for (const p of positions.slice()) if (p.pb === 'mo' && !keep.has(p.i) && isNum(D.S[p.i].c[t]) && t > p.t0) closedToday.push(closeTrade(p, t, D.S[p.i].c[t], `모멘텀 순위 밖(상위 ${MK.keep}위 밖, ${MK.every}거래일 리밸런싱)`));
-        if (!blocked.length && riskMul('mo') > 0) {
+        for (const p of positions.slice()) if (p.pb === 'mo' && !keep.has(p.i) && isNum(D.S[p.i].c[t]) && t > p.t0) learn(closeTrade(p, t, D.S[p.i].c[t], `모멘텀 순위 밖(상위 ${MK.keep}위 밖, ${MK.every}거래일 리밸런싱)`), t);
+        if (can('mo') && !blocked.length && riskMul('mo') > 0) {
           const held = new Set(positions.map((p) => p.i)), eq = marked(t);
           let heat = positions.reduce((s2, p) => s2 + Math.max(0, (p.fill - p.stop) * sgn(p)) * p.qty, 0);
           for (let j = 0; j < Math.min(MK.top, lst.length); j++) {
@@ -1367,7 +1379,7 @@
             todaySignals.push(sig);
             if ((cool.get(i) || 0) > t) { sig.why = '최근 손절 뒤 쉬는 중'; continue; }
             if (positions.filter((p) => D.S[p.i].sec === x.sec).length >= FIXED.sectorMax) { sig.why = `같은 업종 ${FIXED.sectorMax}종목 한도`; continue; }
-            const atr = x.vol[t] * c, fill = c * (1 + FIXED.slip), stop = fill - MK.stopK * atr, perShare = fill - stop;
+            const atr = sv(x, t) * c, fill = c * (1 + FIXED.slip), stop = fill - MK.stopK * atr, perShare = fill - stop;
             let qty = Math.floor((eq * FIXED.riskPct * mult * riskMul('mo')) / perShare);
             qty = Math.min(qty, Math.floor((P.maxPosW * eq) / fill), Math.floor(bpow(eq) / fill));
             if (heat + qty * perShare > FIXED.heatMax * eq) qty = Math.floor(Math.max(0, FIXED.heatMax * eq - heat) / perShare);
@@ -1384,19 +1396,20 @@
       }
       // the anomaly baskets (hi, lv: rebalanced like momentum; rv: bought daily, sold after its holding days)
       for (const k of ['hi', 'lv', 'rv']) {
-        if (prov || !can(k) || (only !== k && !allow)) continue;   // tested alone, or traded once verified
-        const F = FIXED.fac[k], A = facAux(D), rebal = k === 'rv' || t % F.every === 0 || !positions.some((p) => p.pb === k);
+        const on = can(k) && !(only !== k && !allow), mine = positions.some((p) => p.pb === k);   // buys: tested alone, or traded once verified
+        if (prov || !(on || (mine && k !== 'rv'))) continue;   // the rank sells also run for what is still held (rv sells by its clock)
+        const F = FIXED.fac[k], A = facAux(D), rebal = k === 'rv' || t % F.every === 0 || !mine;
         if (!rebal) continue;
         const lst = facRank(D, t, k);
-        if (k !== 'rv') { const keep = new Set(lst.slice(0, F.keep)); for (const p of positions.slice()) if (p.pb === k && !keep.has(p.i) && isNum(D.S[p.i].c[t]) && t > p.t0) closedToday.push(closeTrade(p, t, D.S[p.i].c[t], `${PB_NAME[k]} 순위 밖(상위 ${F.keep}위 밖, ${F.every}거래일 리밸런싱)`)); }
-        if (blocked.length || !(riskMul(k) > 0)) continue;
+        if (k !== 'rv') { const keep = new Set(lst.slice(0, F.keep)); for (const p of positions.slice()) if (p.pb === k && !keep.has(p.i) && isNum(D.S[p.i].c[t]) && t > p.t0) learn(closeTrade(p, t, D.S[p.i].c[t], `${PB_NAME[k]} 순위 밖(상위 ${F.keep}위 밖, ${F.every}거래일 리밸런싱)`), t); }
+        if (!on || blocked.length || !(riskMul(k) > 0)) continue;
         const held = new Set(positions.map((p) => p.i)), eq = marked(t);
         let heat = positions.reduce((s2, p) => s2 + Math.max(0, (p.fill - p.stop) * sgn(p)) * p.qty, 0);
         for (let j = 0; j < lst.length && positions.filter((p) => p.pb === k).length < F.top && j < F.top * 3; j++) {
           const i = lst[j], x = D.S[i], c = x.c[t];
           if (held.has(i) || (cool.get(i) || 0) > t) continue;
           if (positions.filter((p) => D.S[p.i].sec === x.sec).length >= FIXED.sectorMax) continue;
-          const atr = x.vol[t] * c, fill = c * (1 + FIXED.slip), stop = fill - F.stopK * atr, perShare = fill - stop;
+          const atr = sv(x, t) * c, fill = c * (1 + FIXED.slip), stop = fill - F.stopK * atr, perShare = fill - stop;
           let qty = Math.floor((eq * FIXED.riskPct * mult * riskMul(k)) / perShare);
           qty = Math.min(qty, Math.floor((P.maxPosW * eq) / fill), Math.floor(bpow(eq) / fill));
           if (heat + qty * perShare > FIXED.heatMax * eq) qty = Math.floor(Math.max(0, FIXED.heatMax * eq - heat) / perShare);
@@ -1448,7 +1461,9 @@
       // ── risk & hedge team: while the market trend is down, one hedge against the stocks held overnight. Its kind is
       // flexible (owner, 2026-11-25): US 10-year Treasuries while they rise against stocks; while the defensive sectors
       // lead, new buys lean to them and the inverse is held at half; else the inverse S&P 500 (like SH, −1×)
-      if (!only && !prov && (!allow || allow.includes('hedge'))) {
+      // A hedge still held after 'hedge' left the verified list is only made smaller (sold as its target falls), never added to
+      const hedgeOk = !allow || allow.includes('hedge');
+      if (!only && !prov && (hedgeOk || hedge)) {
         const s = D.spx[t], s50 = D.spx50[t], s200 = D.spx200[t];
         let H = 0, why = '';
         if (isNum(s200) && s < s200) { H = P.hedgeK; why = 'S&P 500이 200일 평균선 아래'; }
@@ -1456,12 +1471,13 @@
         const eqH = marked(t), ddH = 1 - eqH / Math.max(peak, eqH);
         if (H > 0 && ddH >= FIXED.ddHalf) { H = Math.min(1, H + 0.25); why += `, 계좌 낙폭 ${(ddH * 100).toFixed(1)}%`; }
         const HX = hedgeAux(D), kind = hedgeFlex ? HX.kind[t] : 'inv', kWhy = hedgeFlex ? HX.why[t] : '', tilt0 = hedgeTilt;
-        hedgeTilt = H > 0 && kind === 'def';
+        hedgeTilt = hedgeOk && H > 0 && kind === 'def';
         hedgeNow = H > 0 ? { date: D.dates[t], kind, ratio: round(H, 2), why: why + (kWhy ? ` · ${kWhy}` : '') } : null;
         const longVal = positions.filter((p) => LONGS.includes(p.pb)).reduce((sum, p) => sum + p.qty * price(D.S[p.i], t), 0);
         const posKind = kind === 'bond' ? 'bond' : 'inv';
         let target = (kind === 'def' ? FIXED.defHedge : 1) * H * longVal;
         if (target < FIXED.hedgeMin) target = 0;
+        if (!hedgeOk) target = Math.min(target, hedge.value);
         const tm = (D.times && D.times[t]) || null;
         // sells part or all of the hedge; all of it ends the episode (scored; the hedge ratio learns from the scores)
         const sellHedge = (amt, end, sellWhy) => {
@@ -1484,7 +1500,7 @@
           hedge = null;
         };
         // another kind of hedge ends first (sold whole), then this kind is bought
-        if (hedge && H > 0 && (hedge.kind || 'inv') !== posKind) sellHedge(hedge.value, true, `헷지 수단을 ${HNAME[posKind]}(으)로 바꿈`);
+        if (hedgeOk && hedge && H > 0 && (hedge.kind || 'inv') !== posKind) sellHedge(hedge.value, true, `헷지 수단을 ${HNAME[posKind]}(으)로 바꿈`);
         const cur = hedge ? hedge.value : 0;
         // the hedge may be bought on margin when cash runs short (it lowers the account's risk); the loan pays margin interest
         if (target > cur && target - cur > Math.max(FIXED.hedgeMin, FIXED.hedgeBand * cur)) {
@@ -1667,7 +1683,10 @@
       if (tb < 0) throw new Error('book day missing from the price data: ' + o.book.date);
       if (tb >= lf) return { book: o.book, added: [] };
       const res = simulate(D, Object.assign({ resume: o.book, to: lf, adaptive: true, log: true, snapshot: true, tilt: o.tilt || null, force: o.force || null }, fixedOpts(o)));
-      return { book: bookOf(D, res, o.book.from0, o.book.capital), added: D.dates.slice(tb + 1, lf + 1) };
+      // what the runner keeps on the book beside the account (the money moved in and out: book.flows) carries over as it is
+      const nb = bookOf(D, res, o.book.from0, o.book.capital);
+      for (const k in o.book) if (!(k in nb)) nb[k] = o.book[k];
+      return { book: nb, added: D.dates.slice(tb + 1, lf + 1) };
     }
     // first book: the account from its first day, starting from the fixed snapshot of what the past test learned
     const w = o.fixed ? {} : o.warm, capital = o.capital;
