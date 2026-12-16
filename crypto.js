@@ -100,6 +100,32 @@
     for (const c of COINS) out[c] = med(Object.values(q.books || {}).map((b) => (b && b[c] && b[c].bid > 0 && b[c].ask > 0 ? (b[c].bid + b[c].ask) / 2 : NaN)));
     return out;
   }
+  // a coin's bid and ask for exits when the trading exchange gave none this poll: the median bid and ask of the other
+  // exchanges that answered, else the last known price (new trades still wait for the trading exchange's own quote)
+  function fallbackBook(q, c, last) {
+    const xs = Object.entries(q.books || {}).filter(([k, b]) => k !== CFG.exec && b && b[c] && b[c].bid > 0 && b[c].ask > 0).map(([, b]) => b[c]);
+    const bid = med(xs.map((x) => x.bid)), ask = med(xs.map((x) => x.ask));
+    if (bid > 0 && ask >= bid) return { bid, ask, fallback: true };
+    return last > 0 ? { bid: last, ask: last, fallback: true } : null;
+  }
+  // the basis trade's spot leg, its profit or loss to date: what it is worth now less the dollars put into it (fees
+  // included). Its futures leg lives in the derivatives book, so this never counts toward the account's brakes
+  function basisPnl(st, m) {
+    const S = st.basis;
+    if (!S) return 0;
+    if (!isNum(S.net)) S.net = (S.qty || 0) * (S.cost || 0);   // a leg bought before this was kept
+    const px = isNum(m.BTC) ? m.BTC : st.last.BTC || 0;
+    return (S.qty || 0) * px - S.net;
+  }
+  // its change since the last look moves the drawdown peak and the day's start along with the equity (as a transfer
+  // does), so the hedged leg never trips the drawdown or the day-loss brake
+  function basisShift(st, m) {
+    if (!st.basis) return;
+    const bp = basisPnl(st, m);
+    if (!isNum(bp)) return;
+    if (isNum(st.basis.pnlAt)) { st.peak += bp - st.basis.pnlAt; st.day.eq += bp - st.basis.pnlAt; }
+    st.basis.pnlAt = bp;
+  }
   function equity(st, m) {
     let v = 0;
     const px = (c) => (isNum(m[c]) ? m[c] : st.last[c] || 0);
@@ -406,18 +432,20 @@
   // ── the bitcoin basis's spot leg: hold what the derivatives part sold in CME futures (EXT.basis.qty bitcoin), bought
   // or sold at the trading exchange with a taker order when the target changes; never used by the other strategies
   function basisLeg(st, B, now) {
-    const want = EXT.basis && isNum(EXT.basis.qty) ? Math.max(0, EXT.basis.qty) : null, S = (st.basis = st.basis || { qty: 0, cost: 0, t0: 0 }), v = st.trade;
+    const want = EXT.basis && isNum(EXT.basis.qty) ? Math.max(0, EXT.basis.qty) : null, S = (st.basis = st.basis || { qty: 0, cost: 0, t0: 0, net: 0, pnlAt: 0 }), v = st.trade;
     if (want == null || !B || !(B.bid > 0)) return;
     const diff = f8(want - S.qty), f = VENUES[CFG.exec].taker;
     if (Math.abs(diff) * B.bid < 10) return;
     if (diff > 0) {
       const px = B.ask * (1 + CFG.slip), q = f8(Math.min(diff, Math.max(0, v.usd) / (px * (1 + f))));
       if (q * px < 10) { if (st.basisWarn !== utcDay(now)) { st.basisWarn = utcDay(now); st.log.push({ t: now, kind: 'warn', text: `베이시스 현물 매수에 쓸 달러가 부족합니다(필요 ${r2(diff * px)}달러)` }); } return; }
+      basisPnl(st, {}); S.net += q * px * (1 + f);
       v.usd -= q * px * (1 + f); v.coin.BTC = (v.coin.BTC || 0) + q; S.cost = (S.cost * S.qty + q * px) / (S.qty + q); if (!S.qty) S.t0 = now; S.qty = f8(S.qty + q);
       fill(st, { t: now, s: 'basis', c: 'BTC', side: 'buy', qty: r8(q), px: r2(px), fee: r2(q * px * f), why: `비트코인 현·선물 차익: CME 선물 매도분만큼 현물 보유(목표 ${r8(want)} BTC)${EXT.basis.why ? ' · ' + EXT.basis.why : ''}` });
     } else {
       const px = B.bid * (1 - CFG.slip), q = f8(Math.min(-diff, S.qty, Math.max(0, v.coin.BTC || 0))), pnl = (px - S.cost) * q - q * px * f;
       if (!(q > 0)) return;
+      basisPnl(st, {}); S.net -= q * px * (1 - f);
       v.usd += q * px * (1 - f); v.coin.BTC -= q; S.qty = f8(S.qty - q); if (S.qty <= 1e-10) { S.qty = 0; S.cost = 0; S.t0 = 0; }
       st.stats.basis = st.stats.basis || { n: 0, pnl: 0, fees: 0 }; st.stats.basis.n++; st.stats.basis.pnl += pnl; st.stats.basis.fees += q * px * f;
       fill(st, { t: now, s: 'basis', c: 'BTC', side: 'sell', qty: r8(q), px: r2(px), fee: r2(q * px * f), pnl: r2(pnl), why: `비트코인 현·선물 차익: 선물 매도분이 줄어 현물도 정리(목표 ${r8(want)} BTC). 현물 쪽 손익은 선물 쪽과 맞물립니다` });
@@ -491,22 +519,29 @@
     const m = mids(q);
     for (const c of COINS) if (isNum(m[c])) st.last[c] = m[c];
     stake(st, now, m);
+    // q.exitsOnly: too few exchanges answered this poll (tools/crypto_loop.mjs): prices are marked and stops checked,
+    // but nothing new is opened
+    const exitsOnly = !!q.exitsOnly;
     if (!allowOf(st)) scalpPick(st, now);   // the old way: the shadows' best rule trades; with the verified list, no ranking
-    if (may(st, 'arb')) arb(st, q, now);
+    if (may(st, 'arb') && !exitsOnly) arb(st, q, now);
     const ex = q.books[CFG.exec];
     let eq = equity(st, m);
     if (utcDay(now) !== st.day.date) st.day = { date: utcDay(now), eq };
+    basisShift(st, m);   // the basis trade's spot leg is hedged in the derivatives book: not counted by the brakes
     st.peak = Math.max(st.peak, eq);
     const dd = st.peak > 0 ? 1 - eq / st.peak : 0, dayLoss = st.day.eq > 0 ? 1 - eq / st.day.eq : 0;
     const stopNew = dayLoss >= CFG.brakes.day || dd >= CFG.brakes.stop, half = dd >= CFG.brakes.half ? 0.5 : 1;
     st.brake = { stopNew, half, dd: Math.round(dd * 1e4) / 1e4, dayLoss: Math.round(dayLoss * 1e4) / 1e4 };
     for (const c of COINS) {
       if (!isNum(m[c])) continue;
-      const B = ex && ex[c];
+      // the trading exchange's quote; without one this poll, exits are checked against the other exchanges' (or the last
+      // known price) and no new trade opens in this coin
+      const live = !!(ex && ex[c] && ex[c].bid > 0 && ex[c].ask > 0), B = live ? ex[c] : fallbackBook(q, c, st.last[c]), stopC = stopNew || !live || exitsOnly;
       // bars
       const hb = (st.bars.h[c] = st.bars.h[c] || []), mb = (st.bars.m[c] = st.bars.m[c] || []);
       const hClosed = bar(hb, Math.floor(now / 3600e3) * 3600e3, m[c], CFG.keepBarsH), mClosed = bar(mb, Math.floor(now / 60e3) * 60e3, m[c], CFG.keepBarsM);
       if (!B || !(B.bid > 0) || !(B.ask > 0)) continue;
+      if (!live && st.mm && st.mm[c]) st.mm[c].bid = st.mm[c].ask = null;   // resting quotes there: unknown, taken as not filled
       // scalp: exits on every poll
       const sp = st.pos.scalp[c];
       if (sp) {
@@ -550,7 +585,7 @@
           p.stop = Math.max(p.stop, p.hiC - (mR >= A.longHoldFromR ? A.longTrailK : CFG.trend.stopK) * a);
           const nL = mR >= A.longFromR ? A.longExitH : CFG.trend.lo, lo = Math.min(...done.slice(-nL - 1, -1).map((b) => b.l));
           if (last.c < lo) exitPos(st, 'trend', c, B, now, `${nL}시간 최저가 이탈${mR >= A.longFromR ? '(이익 난 매수는 길게)' : ''}`);
-        } else if (!stopNew && may(st, 'trend') && a > 0 && ((last.c > Math.max(...prev.map((b) => b.h)) && last.c > e) || (last.c < Math.min(...prev.map((b) => b.l)) && last.c < e))) {
+        } else if (!stopC && may(st, 'trend') && a > 0 && ((last.c > Math.max(...prev.map((b) => b.h)) && last.c > e) || (last.c < Math.min(...prev.map((b) => b.l)) && last.c < e))) {
           // a new 20-hour high above the 100-hour average → long; a new 20-hour low below it → short (perpetual, up to
           // perp.lev × margin); size by risk to the stop, at most maxW × lev of the account in notional
           const side = last.c > e ? 1 : -1, px = side > 0 ? B.ask : B.bid;
@@ -567,11 +602,11 @@
         }
       }
       // scalp rules as shadows (a fault there never stops the account)
-      try { scalpShadows(st, c, B, mb, hb, mClosed, now); } catch (e) { /* shadows only */ }
+      try { scalpShadows(st, c, B, mb, hb, mClosed && live, now); } catch (e) { /* shadows only */ }
       // scalp: the rule the shadows picked (none: no new scalps), on a closed minute bar; never against the trend
       // position in the same coin. Buys are spot, shorts perpetual (up to perp.lev × margin)
       const LV = scalpLive(st) ? CFG.scalpV[scalpLive(st)] : null;
-      if (LV && may(st, 'scalp') && mClosed && mb.length > CFG.scalp.look + 7 && !st.pos.scalp[c] && !stopNew) {
+      if (LV && may(st, 'scalp') && mClosed && mb.length > CFG.scalp.look + 7 && !st.pos.scalp[c] && !stopC) {
         const sg = scalpSig(LV, mb.slice(0, -1), hb, now), tp0 = st.pos.trend[c], tDir = tp0 ? (tp0.perp ? tp0.side : 1) : 0;
         if (sg && !(tDir && tDir !== sg)) {
           const px = sg > 0 ? B.ask : B.bid, per = px * LV.sl;
@@ -584,12 +619,12 @@
         }
       }
       // mean reversion and market making (a fault there is logged once a day and never stops the account)
-      for (const [nm, fn] of [['평균회귀', () => meanRev(st, c, B, hb, hClosed, now, eq, stopNew, half)], ['시장 조성', () => marketMake(st, c, B, mb, now, eq, stopNew, q.tape && q.tape[c])]]) {
+      for (const [nm, fn] of [['평균회귀', () => meanRev(st, c, B, hb, hClosed, now, eq, stopC, half)], ['시장 조성', () => marketMake(st, c, B, mb, now, eq, stopC, q.tape && q.tape[c])]]) {
         try { fn(); } catch (e) { const d = utcDay(now); if (st.errDay !== d + nm) { st.errDay = d + nm; st.log.push({ t: now, kind: 'warn', text: `${nm} 계산 오류(${c}): ${String(e && e.message).slice(0, 120)}` }); } }
       }
     }
-    toks(st, q, now, eq, stopNew || !may(st, 'tok'), half);
-    if (!st.only) basisLeg(st, ex && ex.BTC, now);
+    toks(st, q, now, eq, stopNew || exitsOnly || !may(st, 'tok'), half);
+    if (!st.only && !exitsOnly) { basisLeg(st, ex && ex.BTC, now); basisShift(st, m); }
     // the AI re-weights trend and scalp by their last 7 days
     if (allowOf(st) && !st.only) st.w = { trend: 1, scalp: 1, mr: 1, mm: 1 };
     else if (now - st.lastReweight >= CFG.reweightMs) {

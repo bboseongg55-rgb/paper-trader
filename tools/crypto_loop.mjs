@@ -81,6 +81,25 @@ async function stakeRates(st) {
   catch (e) { console.log('marinade failed', String(e.message || e).slice(0, 100)); }
   S.src = src; S.ratesAt = Date.now();
 }
+// perpetual funding from Hyperliquid's public info endpoint (no key; the same fundingHistory call tools/fetch_long.mjs
+// uses for data/hist/hl_funding): each coin's latest hourly rate, read once an hour. Rates older than 3 hours are
+// dropped, and crypto.js then charges its assumed yearly rate (CFG.perp.fund)
+const FUND = { at: 0, tried: 0, rates: {} };
+async function fundRates() {
+  const got = {};
+  await Promise.all(COINS.map(async (c) => {
+    try {
+      const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 8000);
+      try {
+        const r = await fetch('https://api.hyperliquid.xyz/info', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'fundingHistory', coin: c, startTime: Date.now() - 3 * 3600e3 }), signal: ac.signal });
+        const j = r.ok ? await r.json() : null, last = Array.isArray(j) && j.length ? j[j.length - 1] : null, v = last ? n(last.fundingRate) : NaN;
+        if (Number.isFinite(v) && Math.abs(v) < 0.01) got[c] = v;
+      } finally { clearTimeout(tm); }
+    } catch (e) { errs.funding = (errs.funding || 0) + 1; }
+  }));
+  if (Object.keys(got).length) { FUND.rates = Object.assign({}, FUND.rates, got); FUND.at = Date.now(); }
+}
+const fundNow = () => (Date.now() - FUND.at < 3 * 3600e3 ? FUND.rates : undefined);
 const sh = (cmd) => { try { return execSync(cmd, { stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim(); } catch (e) { return 'ERR ' + String(e.stderr || e.message || e).slice(0, 200); } };
 const pull = () => sh('git pull -q --rebase -X theirs || git rebase --abort');
 const save = (full) => {
@@ -102,33 +121,46 @@ console.log('crypto loop start', new Date().toISOString(), st ? `equity ${st.eq}
 while (Date.now() < END) {
   const now = Date.now();
   if (now - lastPull >= PULL) { pull(); lastPull = now; }
-  const q = await poll();
-  if (Object.keys(q.books).length >= 3) {
+  if (now - FUND.tried >= 3600e3) { FUND.tried = now; await fundRates(); }
+  const q = await poll(), nVenues = Object.keys(q.books).length;
+  // one bad tick is logged and the loop goes on (the state is saved as usual)
+  try {
     // the allocator: money in (already paid by the main book), money out (when the dollars are free), and the tilts
     const alloc = readJSON('data/alloc.json', null);
     // the verified strategies (data/verify.json; none until it exists), the stock and derivatives books' direction in each
-    // underlying (a token is never held against them), and the bitcoin the basis trade holds against its CME futures
+    // underlying (a token is never held against them), the bitcoin the basis trade holds against its CME futures, and
+    // the latest perpetual funding rates
     const ver = readJSON('data/verify.json', null);
-    C.setExt({ dirs: (readJSON('data/dirs.json', null) || {}).dirs || {}, allow: (ver && ver.allow && ver.allow.crypto) || [], basis: (alloc && alloc.basis) || null });
-    // the owner's account reset comes before any transfer: close everything, keep the records, wait for new money
-    if (st && alloc && alloc.reset && alloc.reset.id && st.resetId !== alloc.reset.id) {
-      st = C.reset(st, q, q.at, alloc.reset.id); if (alloc.reset.crypto > 0) C.fund(st, alloc.reset.crypto, q, q.at, alloc.reset.id + '-crypto');
-      console.log('reset', alloc.reset.id, st.eq); lastView = 0; lastState = 0;
-    }
-    for (const tr of (alloc && alloc.transfers) || []) {
-      if (st && (st.transfers || []).some((x) => x.id === tr.id)) continue;
-      if (tr.to === 'crypto' && tr.stockDone) {
-        if (!st) { st = C.init(0, q, q.at); await seedBars(st); }
-        C.fund(st, tr.amount, q, q.at, tr.id); console.log('in', tr.id, tr.amount); lastView = 0;
-      } else if (tr.from === 'crypto' && st && C.freeUsd(st) >= tr.amount) {
-        C.fund(st, -tr.amount, q, q.at, tr.id); console.log('out', tr.id, tr.amount); lastView = 0;
+    C.setExt({ dirs: (readJSON('data/dirs.json', null) || {}).dirs || {}, allow: (ver && ver.allow && ver.allow.crypto) || [], basis: (alloc && alloc.basis) || null, fund: fundNow() });
+    if (nVenues >= 3) {
+      // the owner's account reset comes before any transfer: close everything, keep the records, wait for new money
+      if (st && alloc && alloc.reset && alloc.reset.id && st.resetId !== alloc.reset.id) {
+        st = C.reset(st, q, q.at, alloc.reset.id); if (alloc.reset.crypto > 0) C.fund(st, alloc.reset.crypto, q, q.at, alloc.reset.id + '-crypto');
+        console.log('reset', alloc.reset.id, st.eq); lastView = 0; lastState = 0;   // saved in full this tick
       }
+      for (const tr of (alloc && alloc.transfers) || []) {
+        if (st && (st.transfers || []).some((x) => x.id === tr.id)) continue;
+        if (tr.to === 'crypto' && tr.stockDone) {
+          if (!st) { st = C.init(0, q, q.at); await seedBars(st); }
+          C.fund(st, tr.amount, q, q.at, tr.id); console.log('in', tr.id, tr.amount); lastView = 0; lastState = 0;
+        } else if (tr.from === 'crypto' && st && C.freeUsd(st) >= tr.amount) {
+          // the full state is saved this tick, with the page's view: tools/run.mjs takes the view as proof that the money
+          // left, so the state must never lag it (a crash before a later save would send the money twice)
+          C.fund(st, -tr.amount, q, q.at, tr.id); console.log('out', tr.id, tr.amount); lastView = 0; lastState = 0;
+        }
+      }
+      if (st) st.tilt = (alloc && alloc.cio && alloc.cio.tilt && alloc.cio.tilt.h24) || null;
+      if (st && alloc && alloc.cio && Number.isFinite(alloc.cio.rp)) { st.stake = st.stake || { at: Date.now(), rates: {}, earned: {} }; st.stake.rates.USD = alloc.cio.rp; }
+      if (st && Date.now() - lastRates >= 6 * 3600e3) { lastRates = Date.now(); await stakeRates(st); }
+      if (st && !seeded) { await seedToks(st); seeded = true; }
+      if (st) { C.step(st, q, q.at); ticks++; }
+    } else if (st && nVenues >= 1) {
+      // too few exchanges answered: prices are still marked and every stop checked, but nothing new opens
+      C.step(st, Object.assign({}, q, { exitsOnly: true }), q.at); ticks++;
     }
-    if (st) st.tilt = (alloc && alloc.cio && alloc.cio.tilt && alloc.cio.tilt.h24) || null;
-    if (st && alloc && alloc.cio && Number.isFinite(alloc.cio.rp)) { st.stake = st.stake || { at: Date.now(), rates: {}, earned: {} }; st.stake.rates.USD = alloc.cio.rp; }
-    if (st && Date.now() - lastRates >= 6 * 3600e3) { lastRates = Date.now(); await stakeRates(st); }
-    if (st && !seeded) { await seedToks(st); seeded = true; }
-    if (st) { C.step(st, q, q.at); ticks++; }
+  } catch (e) {
+    errs.step = (errs.step || 0) + 1;
+    console.log('tick failed', new Date().toISOString().slice(11, 19), String((e && e.stack) || e).slice(0, 400));
   }
   if (st && Date.now() - lastView >= SAVE_VIEW) {
     const full = Date.now() - lastState >= SAVE_STATE;

@@ -499,10 +499,19 @@
       + `받은 값 $${(credit * 100 * n).toFixed(0)}, 최악 손실 $${(worst * n).toFixed(0)}(계좌의 ${((worst * n) / acct * 100).toFixed(1)}%, 한도 ${Math.round(budget * 100)}%). 만기까지 들고 갑니다.`;
     openOpt(st, { side: 'base', und: 'SPY', right: 'P', exp: e, kShort: sh[0], kLong: lg[0], n, cost: -credit, spot: S, iv: r4(iv), rv: r4(rv), why }, now, d);
   }
+  // a time's New York date, and the weekdays after day a up to day b (holidays not known: about the trading days)
+  const ET_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' });
+  const etDay = (ms) => ET_DAY.format(new Date(ms));
+  function weekdaysAfter(a, b) { let n = 0; for (let t = Date.parse(a + 'T12:00:00Z') + 864e5; t <= Date.parse(b + 'T12:00:00Z'); t += 864e5) { const w = new Date(t).getUTCDay(); if (w > 0 && w < 6) n++; } return n; }
   function manageOptions(st, ctx, night) {
-    const chs = ctx.chain || {}, d = ctx.date, now = ctx.now, cio = ctx.cio || {}, O = cio.opt || {}, acct = Math.max(1, ctx.account || equity(st));
+    const d = ctx.date, now = ctx.now, cio = ctx.cio || {}, O = cio.opt || {}, acct = Math.max(1, ctx.account || equity(st));
+    // a chain read more than one weekday before this date (tools/markets.mjs keeps the last one it read) gives neither
+    // prices nor marks: the live price (ctx.px) stands in, its options keep their last marks, nothing new opens on it
+    const chs = {}, stale = [];
+    for (const [u, ch] of Object.entries(ctx.chain || {})) { if (ch && ch.at > 0 && weekdaysAfter(etDay(ch.at), d) > 1) stale.push(u); else if (ch) chs[u] = ch; }
+    st.chainStale = stale.length ? { date: d, und: stale, at: Object.fromEntries(stale.map((u) => [u, etDay(ctx.chain[u].at)])) } : null;
     RISK = { acct, date: d, chains: chs, hist: ctx.hist && ctx.hist['.SPX'], rf: ctx.rf, spots: { SPY: (chs.SPY && chs.SPY.spot) || (ctx.px && ctx.px.SPY), IWM: (chs.IWM && chs.IWM.spot) || (ctx.px && ctx.px.IWM) } };
-    const pxOf = (u) => (chs[u] && chs[u].spot) || (ctx.px && ctx.px[u]) || (u === 'SPY' ? ctx.spy : null);
+    const pxOf = (u) => (chs[u] && chs[u].spot) || (ctx.px && ctx.px[u]) || (u === 'SPY' && chs.SPY ? ctx.spy : null);
     // 1. expiry at the intrinsic value; a short put ending in the money buys the shares (the strike in all), a covered
     //    call ending in the money sells them (the strike in all)
     for (const o of st.opt.slice()) {
@@ -766,7 +775,7 @@
         if (coupon >= (cio.els.minCoupon || 0.07)) {
           const id = 'els' + (++st.seq), c = Math.floor(coupon * 1000) / 1000;
           st.els.push({ id, date: d, t: now, amount: E.lot, s0: [ctx.spx, ctx.ndx], coupon: c, ki: E.ki, obs: elsTerms(d), val: E.fvTarget, pCall: r4(v.pCall), pKi: r4(v.pKi), vol: p.sig.map(r4), rho: r4(p.rho),
-            why: `S&P 500·나스닥 100 스텝다운 ELS(3년, 6개월마다 조기상환 90-90-85-85-80-75, 낙인 45%) 연 ${(c * 100).toFixed(1)}%. 변동성이 높아(VIX ${ctx.vix.toFixed(1)}, VXN ${isNum(ctx.vxn) ? ctx.vxn.toFixed(1) : '-'}) 쿠폰이 높을 때 한도(${Math.round((cio.els.max || 0.1) * 100)}%) 안에서 삽니다. 모형상 조기상환 확률 ${Math.round(v.pCall * 100)}%, 낙인 확률 ${Math.round(v.pKi * 100)}%` });
+            why: `S&P 500·나스닥 100 스텝다운 ELS(3년, 6개월마다 조기상환 90-90-85-85-80-75, 낙인 45%) 연 ${(c * 100).toFixed(1)}%. 변동성이 높아(VIX ${isNum(ctx.vix) ? ctx.vix.toFixed(1) : '-'}, VXN ${isNum(ctx.vxn) ? ctx.vxn.toFixed(1) : '-'}) 쿠폰이 높을 때 한도(${Math.round((cio.els.max || 0.1) * 100)}%) 안에서 삽니다. 모형상 조기상환 확률 ${Math.round(v.pCall * 100)}%, 낙인 확률 ${Math.round(v.pKi * 100)}%` });
           st.cash = r2(st.cash - E.lot); st.lastEls = d;
           fill(st, { t: now, date: d, kind: 'els', id, name: `ELS ${id} (S&P 500·나스닥 100, 연 ${(c * 100).toFixed(1)}%)`, side: 'buy', qty: 1, px: E.lot, fee: 0, why: st.els[st.els.length - 1].why });
         }
@@ -802,7 +811,7 @@
     // (a pair's legs are counted once, by the pair's own row)
     for (const c of st.closed) { if (!c.s || !(c.to > (st.start || '')) || (c.kind === 'fut' && (c.s === 'curve' || c.s === 'basis'))) continue; const b = (by[c.s] = by[c.s] || { n: 0, wins: 0, pnl: 0 }); b.n++; if (c.pnl > 0) b.wins++; b.pnl = r2(b.pnl + c.pnl); }
     return { curve: st.curve || null, curveSig: st.curveSig || null, basis: st.basis || null, basisSig: st.basisSig || null, v: 1, at: st.at, date: st.date, funded: st.funded, cash: st.cash, eq: equity(st), margin: marginUsed(st), optRisk: r2(optRisk(st)), rp: st.rp, fees: st.fees,
-      fut, opt, els, stk, by, base: st.base || null, risk: RISK ? Object.assign(riskOf(st) || {}, { varMax: CFG.risk.varMax, vegaMax: CFG.risk.vegaMax, deltaMax: CFG.risk.deltaMax, acct: r2(RISK.acct), note: st.riskNote || null }) : null, stress: { move: CFG.stress.move, max: CFG.stress.max, loss: r2(stressLoss(st.opt, (RISK && RISK.spots) || {})), note: st.stressNote || null }, signals: st.signals || {}, fills: st.fills.slice(-120).reverse(), hist: st.hist.slice(-400), log: st.log.slice(-40).reverse(), transfers: st.transfers };
+      fut, opt, els, stk, by, base: st.base || null, chainStale: st.chainStale || null, risk: RISK ? Object.assign(riskOf(st) || {}, { varMax: CFG.risk.varMax, vegaMax: CFG.risk.vegaMax, deltaMax: CFG.risk.deltaMax, acct: r2(RISK.acct), note: st.riskNote || null }) : null, stress: { move: CFG.stress.move, max: CFG.stress.max, loss: r2(stressLoss(st.opt, (RISK && RISK.spots) || {})), note: st.stressNote || null }, signals: st.signals || {}, fills: st.fills.slice(-120).reverse(), hist: st.hist.slice(-400), log: st.log.slice(-40).reverse(), transfers: st.transfers };
   }
 
   const api = { FUT, FUT_BY, GROUP_NAME, CFG, init, fund, nightly, session, view, equity, marginUsed, free, elsValue, bsPut, trend };
