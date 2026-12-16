@@ -21,8 +21,25 @@ const HEDGE = { inv: { sym: 'SH', name: 'S&P 500 인버스(SH)', does: 'S&amp;P 
 const hedgeOf = (h) => HEDGE[(h && h.kind) || 'inv'] || HEDGE.inv;
 const VIEWS = ['account', 'fills', 'profit', 'team'];
 const TITLES = { account: '통합계좌', fills: '체결내역', profit: '수익', team: 'AI 운용' };
-const HOLIDAYS = ['2026-11-26', '2026-12-25', '2027-01-01', '2027-01-18', '2027-02-15', '2027-03-26', '2027-05-31', '2027-06-18', '2027-07-05', '2027-09-06', '2027-11-25', '2027-12-24'];
-const EARLY_CLOSE = ['2026-11-27', '2026-12-24', '2027-11-26'];
+// NYSE full holidays and 1 PM early closes for any year, from the exchange's standing rules (unscheduled closures,
+// such as a national day of mourning, are not known in advance)
+function nyseCal(y) {
+  const iso = (m, d) => new Date(Date.UTC(y, m - 1, d)).toISOString().slice(0, 10);
+  const wd = (m, d) => new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  const nth = (m, w, n) => { let d = 1 + ((w - wd(m, 1) + 7) % 7) + (n - 1) * 7; return iso(m, d); };
+  const last = (m, w) => { const dim = new Date(Date.UTC(y, m, 0)).getUTCDate(); return iso(m, dim - ((wd(m, dim) - w + 7) % 7)); };
+  const obs = (m, d) => (wd(m, d) === 6 ? iso(m, d - 1) : wd(m, d) === 0 ? iso(m, d + 1) : iso(m, d));
+  // Easter (anonymous Gregorian algorithm), Good Friday two days before
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100, d0 = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d0 - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m0 = Math.floor((a + 11 * h + 22 * l) / 451);
+  const em = Math.floor((h + l - 7 * m0 + 114) / 31), ed = ((h + l - 7 * m0 + 114) % 31) + 1;
+  const hol = [wd(1, 1) === 6 ? null : obs(1, 1), nth(1, 1, 3), nth(2, 1, 3), new Date(Date.UTC(y, em - 1, ed - 2)).toISOString().slice(0, 10), last(5, 1), obs(6, 19), obs(7, 4), nth(9, 1, 1), nth(11, 4, 4), obs(12, 25)].filter(Boolean);
+  const tg = nth(11, 4, 4), early = [new Date(Date.parse(tg + 'T12:00:00Z') + 864e5).toISOString().slice(0, 10)];
+  if (wd(7, 4) >= 2 && wd(7, 4) <= 5) early.push(iso(7, 3));
+  if (wd(12, 24) >= 1 && wd(12, 24) <= 4) early.push(iso(12, 24));
+  return { hol, early };
+}
+const nyseOf = (date) => nyseCal(+date.slice(0, 4));
 let S = null, period = 'day', filter = 'all', range = null;
 let RD = null;   // data/rd.json: the daily research log and the latest backtest
 
@@ -32,8 +49,8 @@ function nyNow() {
 }
 function marketOpen() {
   const n = nyNow(), wd = new Date(n.date + 'T12:00:00Z').getUTCDay();
-  if (wd === 0 || wd === 6 || HOLIDAYS.includes(n.date)) return false;
-  return n.hm >= '09:30' && n.hm < (EARLY_CLOSE.includes(n.date) ? '13:00' : '16:00');
+  if (wd === 0 || wd === 6 || nyseOf(n.date).hol.includes(n.date)) return false;
+  return n.hm >= '09:30' && n.hm < (nyseOf(n.date).early.includes(n.date) ? '13:00' : '16:00');
 }
 const clock = (iso) => { try { return new Intl.DateTimeFormat('ko-KR', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }).format(new Date(iso)); } catch (e) { return ''; } };
 function setLive() {

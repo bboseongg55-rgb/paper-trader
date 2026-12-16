@@ -11,12 +11,45 @@ import json, os, re, subprocess, sys, math
 from datetime import date, datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
 
+
+def nyse_holidays(y):
+    """NYSE full holidays for any year, from the exchange's standing rules (unscheduled closures are not known)."""
+    def obs(m, d):
+        x = date(y, m, d)
+        return x - timedelta(days=1) if x.weekday() == 5 else x + timedelta(days=1) if x.weekday() == 6 else x
+    def nth(m, w, n):
+        x = date(y, m, 1)
+        return x + timedelta(days=(w - x.weekday()) % 7 + 7 * (n - 1))
+    def last(m, w):
+        x = (date(y, m + 1, 1) if m < 12 else date(y + 1, 1, 1)) - timedelta(days=1)
+        return x - timedelta(days=(x.weekday() - w) % 7)
+    a, b, c = y % 19, y // 100, y % 100
+    d0, e, f = b // 4, b % 4, (b + 8) // 25
+    g = (b - f + 1) // 3
+    h = (19 * a + b - d0 - g + 15) % 30
+    i, k = c // 4, c % 4
+    l = (32 + 2 * e + 2 * i - h - k) % 7
+    m0 = (a + 11 * h + 22 * l) // 451
+    easter = date(y, (h + l - 7 * m0 + 114) // 31, (h + l - 7 * m0 + 114) % 31 + 1)
+    out = [nth(1, 0, 3), nth(2, 0, 3), easter - timedelta(days=2), last(5, 0), obs(6, 19), obs(7, 4), nth(9, 0, 1), nth(11, 3, 4), obs(12, 25)]
+    if date(y, 1, 1).weekday() != 5:
+        out.append(obs(1, 1))
+    return {x.isoformat() for x in out}
+
+
+class _Holidays:
+    def __contains__(self, iso):
+        return iso in nyse_holidays(int(iso[:4]))
+
+
+HOLIDAYS = _Holidays()
+
+
 USS, LETF, OUT, SINCE, LIVE_AFTER = sys.argv[1:6]
 LAST = None
 ET = ZoneInfo("America/New_York")
 FILES = ["nasdaq/nasdaq_full_tickers.json", "nyse/nyse_full_tickers.json", "amex/amex_full_tickers.json"]
 CAP_KEEP, CAP_UNIVERSE, MIN_PRICE, START = 2e9, 20e9, 5.0, "2024-01-02"
-HOLIDAYS = {"2026-11-26", "2026-12-25", "2027-01-01", "2027-01-18", "2027-02-15", "2027-03-26", "2027-05-31", "2027-06-18", "2027-07-05", "2027-09-06", "2027-11-25", "2027-12-24"}
 BAD_NAME = re.compile(r"warrant|\bunits?\b|\bright(s)?\b|preferred|pfd|depositary shares representing|notes due|debenture|subordinated|trust preferred|% ", re.I)
 env = dict(os.environ, GIT_NO_LAZY_FETCH="1")
 

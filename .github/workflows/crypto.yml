@@ -20,10 +20,10 @@ jobs:
     steps:
       - name: Note the start time
         run: echo "T0=$(date +%s)" >> "$GITHUB_ENV"
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
-          node-version: 20
+          node-version: 22
       - name: Crypto loop (every 15 seconds, saved every 2 minutes)
         run: node tools/crypto_loop.mjs
         env:

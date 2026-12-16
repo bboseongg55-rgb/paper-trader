@@ -52,6 +52,9 @@
     p.vix = lastOf(vixA); p.vxn = lastOf(vxnA);
     if (spx.length >= 40) { let v = 0; const s = spx.slice(-260); for (let i = 1; i < s.length; i++) { const r = s[i] / s[i - 1] - 1; v = i <= 20 ? v + (r * r) / 20 : 0.94 * v + 0.06 * r * r; } p.rv = Math.sqrt(v * 252); }
     if (isNum(p.vix)) p.volLv = p.vix < RULES.vol[0] ? 'low' : p.vix < RULES.vol[1] ? 'normal' : p.vix < RULES.vol[2] ? 'high' : 'extreme';
+    // a spread whose last day is more than 10 days before d (its source stopped) is not read as today's
+    const hyLast = H['fred:BAMLH0A0HYM2'] ? Object.keys(H['fred:BAMLH0A0HYM2']).filter((k) => k <= d).sort().pop() : null;
+    if (hyLast && Date.parse(d) - Date.parse(hyLast) > 10 * 864e5) { hyA.length = 0; p.hyStale = hyLast; }
     p.hy = lastOf(hyA); const hy0 = ago(hyA, 63); p.dhy = isNum(p.hy) && isNum(hy0) ? p.hy - hy0 : null;
     if (isNum(p.hy)) p.credit = p.hy >= RULES.hyStress || (isNum(p.dhy) && p.dhy >= RULES.hyJump) ? 'stress' : isNum(p.dhy) && p.dhy >= RULES.hyWiden ? 'widening' : 'calm';
     p.y1m = lastOf(y1A); p.y2 = lastOf(y2A); p.y10 = lastOf(y10A);

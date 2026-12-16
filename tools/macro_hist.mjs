@@ -13,6 +13,7 @@ const from = '20240101000000', now = new Date();
 const to = `${now.getUTCFullYear()}${String(now.getUTCMonth() + 1).padStart(2, '0')}${String(now.getUTCDate()).padStart(2, '0')}235959`;
 const IX = require('../indexes.js');
 const CNBC = [...new Set(['.SPX', '.NDX', '.RUT', '.VIX', '.VXN', '.DXY', 'US1M', 'US3M', 'US2Y', 'US10Y', ...Dv.FUT.map((f) => f.cnbc + '.1'), ...IX.LIST.map((x) => x.sym)])];
+// the high-yield spread is FRED's alone; the policy rate (kept under its old FRED name) comes from the New York Fed
 const FRED = ['BAMLH0A0HYM2', 'DFF'];
 const out = { built: now.toISOString(), asOf: null, s: {}, errors: {} };
 let prev = null;
@@ -26,10 +27,18 @@ for (const sym of CNBC) {
     if (Object.keys(m).length) out.s[sym] = m; else out.errors[sym] = 'no bars';
   } catch (e) { out.errors[sym] = String(e.message || e).slice(0, 160); }
 }
-for (const id of FRED) {
+// the effective federal funds rate from the New York Fed (keyless, answers from GitHub's runners), every business day
+try {
+  const j = JSON.parse(await S.getText(`https://markets.newyorkfed.org/api/rates/unsecured/effr/search.json?startDate=2024-01-01&endDate=${now.toISOString().slice(0, 10)}`, { timeout: 20000, tries: 2 }));
+  const m = {};
+  for (const r of (j && j.refRates) || []) { const x = parseFloat(r.percentRate); if (/^\d{4}-\d{2}-\d{2}$/.test(r.effectiveDate) && Number.isFinite(x)) m[r.effectiveDate] = x; }
+  if (Object.keys(m).length) out.s['fred:DFF'] = m; else out.errors['fred:DFF'] = 'no rows (New York Fed)';
+} catch (e) { out.errors['fred:DFF'] = 'New York Fed: ' + String(e.message || e).slice(0, 140); }
+for (const id of FRED.filter((x) => !out.s['fred:' + x])) {
   try {
-    // FRED answers slowly from GitHub's runners: 40 seconds a try, two tries
-    const t = await S.getText(`https://fred.stlouisfed.org/graph/fredgraph.csv?id=${id}`, { timeout: 40000, tries: 2 });
+    // FRED has stopped answering GitHub's runners (every try timed out since 2026-12-08): one short try a night, so the
+    // series comes back by itself if FRED answers again; until then the previous days are kept below
+    const t = await S.getText(`https://fred.stlouisfed.org/graph/fredgraph.csv?id=${id}`, { timeout: 25000, tries: 1 });
     const m = {};
     for (const line of t.trim().split(/\r?\n/).slice(1)) { const [d, v] = line.split(','); const x = parseFloat(v); if (d >= '2024-01-01' && Number.isFinite(x)) m[d] = x; }
     if (Object.keys(m).length) out.s['fred:' + id] = m; else out.errors['fred:' + id] = 'no rows';
