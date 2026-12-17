@@ -1,25 +1,24 @@
 {
- "built": "2026-12-17T20:45:24.082Z",
+ "built": "2026-12-17T20:51:53.723Z",
  "asOf": {
   "date": "2026-12-17",
-  "time": "15:45",
-  "prov": true
+  "time": "15:50",
+  "prov": false
  },
  "regime": "하락 추세 (200일선 아래)",
  "account": {
   "equity": {
    "date": "2026-12-17",
-   "eq": 534979.63,
-   "cash": 43297.37,
+   "eq": 534073.38,
+   "cash": 32595.88,
    "hedge": 0,
-   "n": 11,
-   "dd": 0.06,
-   "bench": 549297.12,
-   "time": "15:45",
-   "prov": true
+   "n": 12,
+   "dd": 0.0616,
+   "bench": 548744.9,
+   "time": "15:50"
   },
-  "ret": -0.027309763636363615,
-  "bench": -0.001277963636363677,
+  "ret": -0.028957490909090944,
+  "bench": -0.0022820000000000062,
   "trades": 18,
   "fees": 20.36,
   "open": [
@@ -27,89 +26,97 @@
     "sym": "MPC",
     "qty": 119,
     "entry": 360.46,
-    "price": 352.92,
+    "price": 352.69,
     "stop": 326.04,
-    "pnl": -897.27
+    "pnl": -924.64
    },
    {
     "sym": "PSX",
     "qty": 230,
     "entry": 242.87,
-    "price": 241.57,
+    "price": 241.41,
     "stop": 224.99,
-    "pnl": -299.6
+    "pnl": -336.4
    },
    {
     "sym": "RVMD",
     "qty": 177,
     "entry": 174.77,
-    "price": 182.54,
+    "price": 181.85,
     "stop": 151.52,
-    "pnl": 1374.48
+    "pnl": 1252.35
    },
    {
     "sym": "GPN",
     "qty": 396,
     "entry": 92.56,
-    "price": 85.38,
+    "price": 85.18,
     "stop": 82.59,
-    "pnl": -2844.26
+    "pnl": -2923.46
    },
    {
     "sym": "PTC",
     "qty": 408,
     "entry": 196.61,
-    "price": 196.6,
+    "price": 196.58,
     "stop": 196.2,
-    "pnl": -2.62
+    "pnl": -10.78
    },
    {
     "sym": "GMAB",
     "qty": 1119,
     "entry": 52.91,
-    "price": 53.1,
+    "price": 52.89,
     "stop": 49.35,
-    "pnl": 209.41
+    "pnl": -25.58
    },
    {
     "sym": "OKTA",
     "qty": 309,
     "entry": 207.18,
-    "price": 213.94,
+    "price": 213.12,
     "stop": 194.45,
-    "pnl": 2089.78
+    "pnl": 1836.4
    },
    {
     "sym": "U",
     "qty": 121,
     "entry": 47.98,
-    "price": 47.28,
+    "price": 47.13,
     "stop": 44.15,
-    "pnl": -84.45
+    "pnl": -102.6
    },
    {
     "sym": "INSM",
     "qty": 184,
     "entry": 170.18,
-    "price": 170.21,
+    "price": 170.22,
     "stop": 148.74,
-    "pnl": 5.52
+    "pnl": 7.36
    },
    {
     "sym": "A",
     "qty": 430,
     "entry": 183.75,
-    "price": 184.69,
+    "price": 184.44,
     "stop": 178.19,
-    "pnl": 402.66
+    "pnl": 295.16
    },
    {
     "sym": "ACN",
     "qty": 27,
     "entry": 218.71,
-    "price": 215.12,
+    "price": 214.76,
     "stop": 200.92,
-    "pnl": -96.89
+    "pnl": -106.61
+   },
+   {
+    "sym": "ROP",
+    "qty": 24,
+    "entry": 445.9,
+    "price": 445.45,
+    "stop": 429.44,
+    "pnl": -10.69
    }
   ],
   "lastTrades": [
@@ -159,67 +166,67 @@
  },
  "signals": [
   {
-   "sym": "THC",
-   "pb": "bo",
-   "taken": false,
-   "why": "장 마감 무렵 다시 판단"
-  },
-  {
-   "sym": "NET",
-   "pb": "ch",
-   "taken": false,
-   "why": "장 마감 무렵 다시 판단"
-  },
-  {
    "sym": "RBRK",
    "pb": "rt",
    "taken": false,
-   "why": "장 마감 무렵 다시 판단"
-  },
-  {
-   "sym": "TMO",
-   "pb": "ch",
-   "taken": false,
-   "why": "장 마감 무렵 다시 판단"
+   "why": "같은 업종 3종목 한도"
   },
   {
    "sym": "PLTR",
-   "pb": "ch",
+   "pb": "lt",
    "taken": false,
-   "why": "장 마감 무렵 다시 판단"
+   "why": "같은 업종 3종목 한도"
   },
   {
    "sym": "CRWD",
    "pb": "rt",
    "taken": false,
-   "why": "장 마감 무렵 다시 판단"
+   "why": "같은 업종 3종목 한도"
   },
   {
    "sym": "AMGN",
    "pb": "rt",
    "taken": false,
-   "why": "장 마감 무렵 다시 판단"
+   "why": "같은 업종 3종목 한도"
   },
   {
    "sym": "MCK",
    "pb": "pb",
    "taken": false,
-   "why": "장 마감 무렵 다시 판단"
+   "why": "같은 업종 3종목 한도"
   },
   {
    "sym": "ROIV",
    "pb": "pb",
    "taken": false,
-   "why": "장 마감 무렵 다시 판단"
+   "why": "같은 업종 3종목 한도"
   },
   {
    "sym": "ROP",
    "pb": "pb",
+   "taken": true,
+   "why": ""
+  },
+  {
+   "sym": "IOT",
+   "pb": "lt",
    "taken": false,
-   "why": "장 마감 무렵 다시 판단"
+   "why": "같은 업종 3종목 한도"
+  },
+  {
+   "sym": "NDAQ",
+   "pb": "rt",
+   "taken": false,
+   "why": "위험 한도(열린 위험 6%) 소진"
+  },
+  {
+   "sym": "TAK",
+   "pb": "pb",
+   "taken": false,
+   "why": "같은 업종 3종목 한도"
   }
  ],
- "book": "2026-12-16",
+ "book": "2026-12-17",
  "evolution": {
   "gen": 0,
   "shadows": 0,
