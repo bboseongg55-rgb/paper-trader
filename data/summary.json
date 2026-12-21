@@ -1,24 +1,24 @@
 {
- "built": "2026-12-19T02:17:53.479Z",
+ "built": "2026-12-21T21:40:24.060Z",
  "asOf": {
-  "date": "2026-12-18",
-  "time": "15:50",
+  "date": "2026-12-21",
+  "time": "16:37",
   "prov": false
  },
  "regime": "하락 추세 (200일선 아래)",
  "account": {
   "equity": {
-   "date": "2026-12-18",
-   "eq": 538656.54,
+   "date": "2026-12-21",
+   "eq": 545736.27,
    "cash": 1.61,
    "hedge": 0,
    "n": 9,
-   "dd": 0.0536,
-   "bench": 557766.15,
-   "time": "15:50"
+   "dd": 0.0411,
+   "bench": 562090.53,
+   "time": "16:37"
   },
-  "ret": -0.020624472727272636,
-  "bench": 0.014120272727272676,
+  "ret": -0.007752236363636311,
+  "bench": 0.021982781818181918,
   "trades": 23,
   "fees": 22.22,
   "open": [
@@ -26,73 +26,73 @@
     "sym": "MPC",
     "qty": 119,
     "entry": 360.46,
-    "price": 359.54,
+    "price": 362.5,
     "stop": 326.04,
-    "pnl": -109.49
+    "pnl": 242.75
    },
    {
     "sym": "PSX",
     "qty": 230,
     "entry": 242.87,
-    "price": 246.22,
+    "price": 248.6,
     "stop": 224.99,
-    "pnl": 769.9
+    "pnl": 1317.3
    },
    {
     "sym": "RVMD",
     "qty": 177,
     "entry": 174.77,
-    "price": 175.72,
+    "price": 174.1,
     "stop": 151.52,
-    "pnl": 167.34
+    "pnl": -119.4
    },
    {
     "sym": "PTC",
     "qty": 408,
     "entry": 196.61,
-    "price": 196.21,
+    "price": 196.57,
     "stop": 196.2,
-    "pnl": -161.74
+    "pnl": -14.86
    },
    {
     "sym": "GMAB",
     "qty": 1119,
     "entry": 52.91,
-    "price": 51.61,
+    "price": 52.48,
     "stop": 49.35,
-    "pnl": -1457.9
+    "pnl": -484.37
    },
    {
     "sym": "OKTA",
     "qty": 309,
     "entry": 207.18,
-    "price": 224.05,
+    "price": 224.23,
     "stop": 194.45,
-    "pnl": 5213.77
+    "pnl": 5269.39
    },
    {
     "sym": "A",
     "qty": 430,
     "entry": 183.75,
-    "price": 185.07,
+    "price": 186.86,
     "stop": 178.19,
-    "pnl": 566.06
+    "pnl": 1335.76
    },
    {
     "sym": "FOXA",
     "qty": 1181,
     "entry": 68.43,
-    "price": 68.36,
-    "stop": 66.29,
-    "pnl": -80.73
+    "price": 71.76,
+    "stop": 69.19,
+    "pnl": 3934.67
    },
    {
     "sym": "TAK",
     "qty": 1945,
     "entry": 20.99,
-    "price": 20.97,
+    "price": 21.23,
     "stop": 20.18,
-    "pnl": -40.79
+    "pnl": 464.91
    }
   ],
   "lastTrades": [
@@ -142,67 +142,67 @@
  },
  "signals": [
   {
-   "sym": "IQV",
+   "sym": "HMC",
    "pb": "rt",
    "taken": false,
-   "why": "머리 위 다음 저항선(270.78)이 1.5R 안쪽이라 쉼"
+   "why": "현금 부족"
   },
   {
-   "sym": "FOXA",
-   "pb": "pb",
-   "taken": true,
-   "why": ""
-  },
-  {
-   "sym": "TAK",
-   "pb": "pb",
-   "taken": true,
-   "why": ""
-  },
-  {
-   "sym": "ROIV",
-   "pb": "pb",
+   "sym": "ABNB",
+   "pb": "rt",
    "taken": false,
-   "why": "같은 업종 3종목 한도"
+   "why": "머리 위 다음 저항선(190.4)이 1.5R 안쪽이라 쉼"
   },
   {
-   "sym": "RMD",
+   "sym": "TM",
+   "pb": "rt",
+   "taken": false,
+   "why": "현금 부족"
+  },
+  {
+   "sym": "LMT",
+   "pb": "rt",
+   "taken": false,
+   "why": "현금 부족"
+  },
+  {
+   "sym": "GM",
    "pb": "lt",
    "taken": false,
-   "why": "같은 업종 3종목 한도"
-  },
-  {
-   "sym": "RPRX",
-   "pb": "pb",
-   "taken": false,
-   "why": "같은 업종 3종목 한도"
-  },
-  {
-   "sym": "DEO",
-   "pb": "pb",
-   "taken": false,
    "why": "현금 부족"
   },
   {
-   "sym": "SNY",
-   "pb": "pb",
-   "taken": false,
-   "why": "같은 업종 3종목 한도"
-  },
-  {
-   "sym": "VRSK",
+   "sym": "IR",
    "pb": "rt",
    "taken": false,
-   "why": "머리 위 다음 저항선(212.46)이 1.5R 안쪽이라 쉼"
+   "why": "머리 위 다음 저항선(86.69)이 1.5R 안쪽이라 쉼"
   },
   {
-   "sym": "CMCSA",
+   "sym": "TDY",
+   "pb": "lt",
+   "taken": false,
+   "why": "머리 위 다음 저항선(683.61)이 1.5R 안쪽이라 쉼"
+  },
+  {
+   "sym": "GFI",
+   "pb": "rt",
+   "taken": false,
+   "why": "머리 위 다음 저항선(37.21)이 1.5R 안쪽이라 쉼"
+  },
+  {
+   "sym": "GD",
    "pb": "rt",
    "taken": false,
    "why": "현금 부족"
+  },
+  {
+   "sym": "AVGO",
+   "pb": "lt",
+   "taken": false,
+   "why": "머리 위 다음 저항선(406.94)이 1.5R 안쪽이라 쉼"
   }
  ],
- "book": "2026-12-18",
+ "book": "2026-12-21",
  "evolution": {
   "gen": 0,
   "shadows": 0,
