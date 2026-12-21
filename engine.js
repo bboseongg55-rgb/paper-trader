@@ -145,6 +145,12 @@
   // the least daily swing a stock's stop and size assume: a stale or pinned price (a name being bought out) can show a
   // 20-day swing of 0.2%, which put a stop $0.41 under the fill (PTC, 2026-12). Bonds keep their own, smaller swing.
   const VOL_FLOOR = 0.01;
+  // a stock whose 20-day swing is under this is not bought at all: its price is pinned, nearly always by an agreed cash
+  // takeover (PTC at $196.6 against Schneider's $205 a share, 2026-12: a 0.19% swing read as a 'resistance break' and
+  // took 15% of the stock account). There is no trend left in it, only the risk that the deal fails
+  const MIN_SWING = 0.004;
+  // every method the book knows (a day that must open nothing new sets each of these to 0)
+  const METHODS = ['bo', 'pb', 'dt', 'bd', 'sb', 'ch', 'cs', 'mo', 'ea', 'rt', 'lt', 'hi', 'lv', 'rv'];
   // what the journal records for a buy (the labels for the account screen)
   const JOURNAL_LABEL = {
     rs: { name: '상대강도', top: '상위 10%', high: '상위 25%', mid: '그 아래' },
@@ -609,7 +615,7 @@
     const A = facAux(D), key = k + t;
     if (A.rank.has(key)) return A.rank.get(key);
     const a = A[k], lst = [];
-    for (let i = 0; i < a.length; i++) { const x = D.S[i]; if (x.e[t] && !x.syn && isNum(a[i][t]) && isNum(x.vol[t]) && x.vol[t] > 0) lst.push(i); }
+    for (let i = 0; i < a.length; i++) { const x = D.S[i]; if (x.e[t] && !x.syn && isNum(a[i][t]) && isNum(x.vol[t]) && x.vol[t] >= MIN_SWING) lst.push(i); }
     lst.sort((p, q) => (k === 'hi' ? a[q][t] - a[p][t] : a[p][t] - a[q][t]));
     A.rank.set(key, lst);
     return lst;
@@ -620,7 +626,7 @@
     const lst = [], n = D.bond0 != null ? D.bond0 : D.S.length;
     for (let i = 0; i < n; i++) {
       const x = D.S[i];
-      if (!x.e[t] || x.syn || !isNum(MO.score[i][t]) || !(MO.r[i][t] > FIXED.mom.minRet) || !(x.c[t] > x.sma200[t]) || !isNum(x.vol[t]) || x.vol[t] <= 0) continue;
+      if (!x.e[t] || x.syn || !isNum(MO.score[i][t]) || !(MO.r[i][t] > FIXED.mom.minRet) || !(x.c[t] > x.sma200[t]) || !isNum(x.vol[t]) || x.vol[t] < MIN_SWING) continue;
       lst.push(i);
     }
     lst.sort((a, b) => MO.score[b][t] - MO.score[a][t]);
@@ -1239,7 +1245,7 @@
           const x = D.S[i];
           if (!x.e[t] || held.has(i) || (cool.get(i) || 0) > t) continue;
           const c = x.c[t];
-          if (!isNum(c) || !isNum(x.sma200[t]) || !isNum(x.vol[t]) || x.vol[t] <= 0) continue;
+          if (!isNum(c) || !isNum(x.sma200[t]) || !isNum(x.vol[t]) || x.vol[t] < MIN_SWING) continue;
           const trend = c > x.sma50[t] && x.sma50[t] > x.sma200[t];
           const isBo = trend && x.dom[t] >= P.boLookback && x.rs[t] >= P.rsMin, isPb = !isBo && c > x.sma200[t] && x.sma50[t] > x.sma200[t] && x.rs[t] >= P.pbRsMin && x.rsi2[t] < P.pbRsi;
           const eg = EA && can('ea') && !prov ? EA.sig[i].get(t) : null;
@@ -1263,6 +1269,7 @@
           const sig = { sym: x.s, name: x.n, pb: cd.pb, rs: x.rs[t], price: round(c, 2), taken: false, why: '' };
           todaySignals.push(sig);
           if (prov) { sig.why = '장 마감 무렵 다시 판단'; continue; }
+          if (!(riskMul(cd.pb) > 0)) { sig.why = '오늘은 새 매매 중지(하루 손실 한도 또는 배분 0)'; continue; }
           if (opened >= FIXED.maxNewPerDay) { sig.why = `하루 신규 ${FIXED.maxNewPerDay}종목 한도`; continue; }
           if (positions.filter((p) => LONGS.includes(p.pb) && p.pb !== 'mo').length >= FIXED.maxPositions) { sig.why = `보유 ${FIXED.maxPositions}종목 한도`; continue; }
           if (positions.filter((p) => D.S[p.i].sec === x.sec).length >= FIXED.sectorMax) { sig.why = `같은 업종 ${FIXED.sectorMax}종목 한도`; continue; }
@@ -1283,7 +1290,7 @@
           cash -= qty * fill + feeIn;
           heat += qty * perShare;
           const why0 = cd.pb === 'bo' ? `${highTxt(x.dom[t])} 돌파(기준 ${P.boLookback}일) · 상대강도 상위 ${Math.max(1, 100 - x.rs[t])}% · 50일선이 200일선 위인 상승 추세`
-            : CHB.has(cd.pb) ? `${cd.pb === 'rt' ? '저항선 돌파 뒤 눌림목: ' : cd.pb === 'lt' ? '장기 저항선(2년): ' : '차트: '}${cd.ch.n}번 막힌 저항선 $${round(cd.ch.lvl, 2)}(${cd.ch.at.map((d) => +d.slice(5, 7) + '/' + +d.slice(8, 10)).join('·')})${cd.pb === 'rt' ? '을 돌파한 뒤 그 선까지 되돌렸다가 반등' : '을 종가로 돌파'} · RSI(14) ${cd.ch.rsi.toFixed(0)} · MACD가 신호선 위 · 50일선 위 · ${asymOn ? (cd.ch.tgt != null ? `다음 저항선 $${round(tgt, 2)} · 이익은 추적 손절로 길게` : '이익은 추적 손절로 길게') : `목표 ${cd.ch.tgt != null ? `다음 저항선 $${round(tgt, 2)}` : `$${round(tgt, 2)}(${CK.tgtR}R)`}`}`
+            : CHB.has(cd.pb) ? `${cd.pb === 'rt' ? '저항선 돌파 뒤 눌림목: ' : cd.pb === 'lt' ? '장기 저항선(2년): ' : '차트: '}${cd.ch.n}번 막힌 저항선 $${round(cd.ch.lvl, 2)}(${cd.ch.at.map((d) => +d.slice(5, 7) + '/' + +d.slice(8, 10)).join('·')})${cd.pb === 'rt' ? '을 돌파한 뒤 그 선까지 되돌렸다가 반등' : '을 종가로 돌파'} · RSI(14) ${cd.ch.rsi.toFixed(0)}${cd.pb === 'rt' ? '' : ' · MACD가 신호선 위'} · 50일선 위 · ${asymOn ? (cd.ch.tgt != null ? `다음 저항선 $${round(tgt, 2)} · 이익은 추적 손절로 길게` : '이익은 추적 손절로 길게') : `목표 ${cd.ch.tgt != null ? `다음 저항선 $${round(tgt, 2)}` : `$${round(tgt, 2)}(${CK.tgtR}R)`}`}`
             : cd.pb === 'ea' ? `실적 서프라이즈: ${cd.ea.d.slice(5, 7)}/${cd.ea.d.slice(8, 10)} 발표 EPS ${cd.ea.eps} vs 예상 ${cd.ea.fc}(${cd.ea.surp >= 0 ? '+' : ''}${cd.ea.surp.toFixed(1)}%, 애널리스트 ${cd.ea.n}명) · 발표 앞뒤 2일 S&P 500보다 +${(cd.ea.ear * 100).toFixed(1)}% · ${EK.hold}거래일 보유`
             : `상승 추세(200일선 위) 속 짧은 하락: 2일 RSI ${x.rsi2[t].toFixed(1)}(기준 ${P.pbRsi} 미만) · 상대강도 상위 ${Math.max(1, 100 - x.rs[t])}%`;
           const why = jr && jr.note ? why0 + ' · ' + jr.note : why0;
@@ -1753,7 +1760,7 @@
     return { date: m.date, mood, headline, items, signals, gate: { ok: gate, level: lvl } };
   }
 
-  const api = { VERSION, DEFAULTS, BOUNDS, LABELS, UNITS, FIXED, PB_NAME, TEAMS, TEAM_OF, teamsOf, prepare, simulate, runAll, regimeText, regimeOk, lastFinalIdx, advanceBook, marketView, macroAt, macroView };
+  const api = { VERSION, METHODS, MIN_SWING, DEFAULTS, BOUNDS, LABELS, UNITS, FIXED, PB_NAME, TEAMS, TEAM_OF, teamsOf, prepare, simulate, runAll, regimeText, regimeOk, lastFinalIdx, advanceBook, marketView, macroAt, macroView };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.PaperEngine = api;
 })(typeof self !== 'undefined' ? self : this);

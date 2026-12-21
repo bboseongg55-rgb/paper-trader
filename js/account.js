@@ -123,6 +123,7 @@ function prioHTML() {
   if (c.mode === 'verified') {
     const on = c.items.filter((x) => x.on), off = c.items.filter((x) => !x.on);
     let h = `<h2>검증 결과</h2><div class="mac"><p class="mac-head">${esc(c.headline)}</p><span class="mac-sub">${md(c.verifyDay || c.date)} 종가까지의 전체 자료 · 매일 밤 다시 검증합니다</span></div>`;
+    if (c.lock) h += `<p class="vrule"><b>${esc(c.lock.name)}</b> · ${md(c.lock.locked)} 고정, 다음 검토 ${esc(c.lock.reviewAfter)} 이후. ${esc(c.lock.why || '')}</p>`;
     h += `<p class="vrule">통과 기준: ${esc(c.rule || '')}. R은 손절까지 걸었던 금액 대비 손익입니다(+1R = 건 위험만큼 이익).</p>`;
     h += `<h3 class="vgrp">매매 중 ${on.length}가지</h3><ul class="vits">${on.map(verifyItemHTML).join('')}</ul>`;
     h += `<h3 class="vgrp">쉼 ${off.length}가지(증명될 때까지 매매 안 함)</h3><ul class="vits">${off.map(verifyItemHTML).join('')}</ul>`;

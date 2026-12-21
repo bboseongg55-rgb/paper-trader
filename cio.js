@@ -262,21 +262,23 @@
         why: x.pass ? (x.all ? `검증 통과: ${x.all.n}건 평균 ${fmtR(x.all.avgR)}, 손익 $${Math.round(x.all.pnl).toLocaleString('en-US')} (전반 ${fmtR(x.h1.avgR)} · 후반 ${fmtR(x.h2.avgR)})` : `검증 통과: ${x.why}`)
           : `매매 안 함: ${x.why}${x.all ? ` (${x.all.n}건 평균 ${fmtR(x.all.avgR)}, 손익 $${Math.round(x.all.pnl).toLocaleString('en-US')})` : ''}` }));
     const on = items.filter((x) => x.on);
-    const C1 = Object.fromEntries(['bo', 'pb', 'dt', 'bd', 'sb', 'ch', 'cs', 'mo', 'ea', 'rt', 'lt'].map((k) => [k, A.stock.includes(k) ? 1 : 0]));
+    const LK = ver.lock || null;
+    const C1 = Object.fromEntries(['bo', 'pb', 'dt', 'bd', 'sb', 'ch', 'cs', 'mo', 'ea', 'rt', 'lt', 'hi', 'lv', 'rv'].map((k) => [k, A.stock.includes(k) ? 1 : 0]));
     const h24 = { trend: 1, scalp: 1, arb: 1, tok: 1, tokSmall: 1, mr: 1, mm: 1 };
     const opt = { base: false, credit: false, callCredit: false, wheel: false, hedge: false, longOpt: false, nakedCall: false, ratio: false, bear: false, off: false, hedgeOff: '옵션은 검증 전이라 쓰지 않습니다' };
     return Object.assign(out, {
-      mode: 'verified', verifyDay: ver.day || null, rule: ver.rule, cfg: ver.cfg,
-      headline: `검증을 통과한 ${on.length}가지만 매매 · 나머지 ${items.length - on.length}가지는 증명될 때까지 쉼`,
+      mode: 'verified', verifyDay: ver.day || null, rule: ver.rule, cfg: ver.cfg, lock: LK,
+      headline: LK ? `${LK.name}: ${on.length}가지만 매매 · 나머지 ${items.length - on.length}가지는 점검만` : `검증을 통과한 ${on.length}가지만 매매 · 나머지 ${items.length - on.length}가지는 증명될 때까지 쉼`,
       items, learn: { phase: p.trend, rows: [], table: out.learn && out.learn.table },
-      tilt: { core: C1, fut: { budget: (out.tilt.fut && out.tilt.fut.budget) || 0.06, tilt: {} }, opt, els: { on: false, max: 0, minCoupon: 0.07, coupon: out.tilt.els && out.tilt.els.coupon }, h24 },
+      tilt: { core: C1, fut: { budget: 0.06, tilt: {} }, opt, els: { on: false, max: 0, minCoupon: 0.07, coupon: out.tilt.els && out.tilt.els.coupon }, h24 },
       target: { core: 0.55, deriv: 0.15, h24: COIN_SHARE },
       rules: [
         `검증 기준: ${ver.rule}. 혼자 통과해도 검증된 다른 방법과 함께 돌렸을 때 빼는 편이 전반·후반 모두 나으면 뺍니다. 헷지·레버리지·완만한 손실 브레이크도 같은 방식으로 넣을지 정합니다`,
         '통과한 방법은 정해진 기본 규칙 그대로, 정해진 위험으로 매매합니다. 방법끼리 순위를 매기거나 시황에 따라 비중을 바꾸지 않습니다',
-        '매일 밤 그날까지의 전체 자료로 다시 검증합니다. 통과하지 못하게 되면 새 매매를 멈추고, 새로 통과하면 그날부터 매매합니다',
+        LK ? `방법은 ${LK.locked}에 고정했습니다(${LK.name}). 매일 밤 점검은 계속하지만 새 방법을 넣지 않고, 확정된 방법의 전체 기록이 손실로 바뀌거나 실제 매매가 뚜렷이 나쁠 때만 멈춥니다. 다음 검토는 ${LK.reviewAfter} 이후입니다`
+          : '매일 밤 그날까지의 전체 자료로 다시 검증합니다. 통과하지 못하게 되면 새 매매를 멈추고, 새로 통과하면 그날부터 매매합니다',
         '배분: 주식·채권 55%, 선물·금리 15%(증거금), 코인 30%(소유자 지정 7:3). 쓰지 않는 현금은 RP 이자를 받습니다',
-        '비상 손절: 주식 계좌가 고점보다 15% 내려가면 최대 10거래일 신규 매수를 멈춥니다',
+        '비상 손절: 주식 계좌가 고점보다 15% 내려가면 최대 10거래일 신규 매수를 멈춥니다. 계좌 전체가 전날 마감보다 3% 내려가면 그날은 모든 새 매매를 멈춥니다',
       ],
     });
   }

@@ -4,6 +4,7 @@ name: trade
 on:
   schedule:
     - cron: '3 13-20 * * 1-5'   # keeps one session job alive through US market hours (it waits for the open)
+    - cron: '33 12-19 * * 1-5'  # a second start each hour: GitHub drops some (2026-12-21: every one of the day)
     - cron: '41 1 * * 2-6'      # evening: official closes and the S&P 500 from public snapshots
   workflow_dispatch:
     inputs:
