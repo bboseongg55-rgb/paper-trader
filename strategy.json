@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "name": "확정 매매기법 v1",
+  "locked": "2026-12-21",
+  "reviewAfter": "2027-03-31",
+  "why": "통과한 방법을 계속 넣고 빼는 방식을 2014~2026년에 해마다 그때까지의 자료만으로 되풀이하면 연 5.0%·샤프 0.38(리밸런싱 날짜 7가지의 중앙값)로, 두 방법만 고정했을 때(연 9.4%·0.68)와 S&P 500(연 10.9%·0.61)보다 나빴습니다. 그래서 방법을 적은 수로 고정하고 분기에 한 번만 검토합니다.",
+  "allow": { "stock": ["mo", "ea"], "deriv": ["cta", "curve", "basis"], "crypto": ["basis"] },
+  "cfg": { "lev": 1, "brakes": "emergency", "hedge": false, "earnFilter": false, "earnGuard": false, "journal": false },
+  "suspend": { "liveMinTrades": 30, "liveT": -2 }
+}

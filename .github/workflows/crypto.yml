@@ -28,6 +28,7 @@ jobs:
         run: node tools/crypto_loop.mjs
         env:
           MINUTES: '340'
+          GH_TOKEN: ${{ github.token }}   # starts the stock session when GitHub dropped its schedule (tools/session_watch.mjs)
       - name: Queue the next job now (only after a full run, so an early failure cannot loop)
         if: success()
         run: |

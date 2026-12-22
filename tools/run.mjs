@@ -34,7 +34,8 @@ const L = Object.assign({}, live, { days });
 const capital = settings.capital || 100000, liveStart = settings.liveStart || '2026-11-17';
 // after the owner's reset the stock book holds only its own share (bookCapital); capital is the whole account's start.
 // quietDay: the book's first day is the last closed one, replayed without new trades so the account starts flat
-const bookCapital = settings.bookCapital || capital, QUIET = { bo: 0, pb: 0, dt: 0, sb: 0, bd: 0, ch: 0, cs: 0, mo: 0, ea: 0, rt: 0, lt: 0 };
+const bookCapital = settings.bookCapital || capital;
+const QUIET = Object.fromEntries(E.METHODS.map((k) => [k, 0]));   // a day that opens nothing new, whatever methods the engine knows
 // leverage for the stock account: buying power up to 1.5 × its value (margin interest on what is borrowed); shorts need
 // 150% of their value set aside. Sizing still goes by the risk to each stop, so this is a ceiling, not a target
 // the owner's settings (2026-11-21): long entries in every market phase (regimeLevel 0: the S&P 500's trend no longer
@@ -42,7 +43,7 @@ const bookCapital = settings.bookCapital || capital, QUIET = { bo: 0, pb: 0, dt:
 const FORCE = { lev: 1.5, regimeLevel: 0, shortAny: 1 };
 // the live account's starting state, saved once (data/warm.json) from what the past test learned
 let warm = readJSON('data/warm.json', null);
-let book = readJSON('data/book.json', null);
+let book = readJSON('data/book.json', null), flowsFixed = false;
 if (!book && !warm) {
   const r0 = E.runAll(seed, L, settings, intra);
   if (r0.start) { warm = Object.assign({ saved: new Date().toISOString().slice(0, 10) }, r0.start); fs.writeFileSync('data/warm.json', JSON.stringify(warm)); }
@@ -60,6 +61,16 @@ const allocRaw = readJSON('data/alloc.json', null);
 let alloc = !allocRaw ? { v: 2, cio: null, tilts: [], transfers: [], history: [] }
   : allocRaw.v === 2 ? allocRaw : { v: 2, cio: null, tilts: [], transfers: (allocRaw.transfers || []).map((t) => Object.assign({ from: 'core' }, t)), history: [], first: { why: allocRaw.why, target: allocRaw.target } };
 let allocChanged = !allocRaw || allocRaw.v !== 2;
+// money moved in and out of the stock book before 2026-12-16 was dropped from the book by an old engine version, so the
+// statement counted a move as a gain or a loss: put it back from the allocator's own record
+if (book) {
+  const have = new Set((book.flows || []).map((f) => f.id));
+  const lost = alloc.transfers.filter((t) => t.stockDone && !have.has(t.id) && t.date >= book.from0 && t.date < book.date && (t.from === 'core' || t.to === 'core'))
+    .map((t) => (t.to === 'core' ? { id: t.id, date: t.date, amount: t.amount, from: t.from } : { id: t.id, date: t.date, amount: -t.amount, to: t.to }));
+  if (lost.length) { book = Object.assign({}, book, { flows: lost.concat(book.flows || []).sort((a, b) => (a.date < b.date ? -1 : 1)) }); flowsFixed = true; }
+}
+// the account-wide daily brake: a day it was set opens nothing new in any part, the stock book included
+const brakeDay = (date) => !!(alloc.brake && alloc.brake.date === date);
 const tiltAt = (date) => { let t = null; for (const x of alloc.tilts) { if (x.from < date) t = x.core; else break; } return t; };
 // RP rate for each trading day: the 1-month T-bill yield less 0.25%p
 const rpFor = (dates) => {
@@ -84,13 +95,20 @@ if (lastFinal && (!ver || ver.day !== lastFinal || ver.v !== Verify.VERSION || (
     verChanged = true; console.log('verify', Math.round((Date.now() - t1) / 1000) + 's', JSON.stringify(ver.allow));
   } catch (e) { console.log('verify failed', String((e && e.stack) || e).slice(0, 400)); }
 }
+// the locked method decides what trades (strategy.json); the checks watch it
+const LOCK = readJSON('strategy.json', null);
+if (ver && LOCK) {
+  const before = JSON.stringify(ver);
+  ver = Verify.applyLock(ver, LOCK, Verify.liveStats(book && book.hist && book.hist.trades));
+  if (JSON.stringify(ver) !== before) verChanged = true;
+}
 const FIXED_MODE = !!(ver && ver.allow);
 if (FIXED_MODE) FORCE.lev = ver.cfg.lev;
 // days whose closing prices are final go into the book
-const adv = warm || book ? E.advanceBook(D, Object.assign({ book, warm, capital: bookCapital, liveStart, btStart: settings.btStart, tilt: (dt) => (dt === settings.quietDay ? QUIET : tiltAt(dt)), force: FORCE },
+const adv = warm || book ? E.advanceBook(D, Object.assign({ book, warm, capital: bookCapital, liveStart, btStart: settings.btStart, tilt: (dt) => (dt === settings.quietDay || brakeDay(dt) ? QUIET : tiltAt(dt)), force: FORCE },
   FIXED_MODE ? { fixed: true, allow: ver.allow.stock, brakes: ver.cfg.brakes, earnFilter: !!ver.cfg.earnFilter, earnGuard: !!ver.cfg.earnGuard, journal: !!ver.cfg.journal } : {})) : { book: null, added: [] };
 book = adv.book;
-let bookChanged = adv.added.length > 0;
+let bookChanged = adv.added.length > 0 || flowsFixed;
 // the evolution lab, once for each evening (a failure is noted once for that day and does not stop the account)
 let evo = readJSON('data/evolution.json', null), evoChanged = false, labMs = null, promoted = null;
 // (stopped while the account runs fixed, verified rules: a rule found by searching the same data is not a verified one)
@@ -259,7 +277,7 @@ if (bookChanged) fs.writeFileSync('data/book.json', JSON.stringify(book));
 if (evoChanged) fs.writeFileSync('data/evolution.json', JSON.stringify(evo));
 // what the page shows: the book, plus today while the market is open
 
-const tiltLive = (dt) => (brakeNow && dt === brakeNow.date ? { bo: 0, pb: 0, dt: 0, sb: 0, bd: 0 } : tiltAt(dt));   // a brake day opens nothing new
+const tiltLive = (dt) => (brakeDay(dt) ? QUIET : tiltAt(dt));   // a brake day opens nothing new
 const lv = book ? E.simulate(D, { resume: book, to: T - 1, adaptive: true, log: true, tilt: tiltLive, force: FORCE }) : null;
 const mv = E.marketView(D, lv ? lv.params : null);
 const res = { D: { last: D.dates[T - 1], lastTime: D.times[T - 1] || null, prov: D.prov ? { date: D.dates[D.prov.t], time: D.prov.time } : null },
@@ -301,11 +319,20 @@ if (lv) {
   const key = (o) => `${o.date} ${o.time || '16:00'} ${o.side === 'sell' ? 1 : 0} ${String(o.id).padStart(6, '0')}`;
   orders.sort((a, b) => (key(a) < key(b) ? 1 : -1));
 }
+// money moved between the parts is not a gain or a loss of the stock account: the moves after row `a` and up to row `b`
+const flowsIn = (a, b) => ((book && book.flows) || []).filter((f) => (!a || f.date >= a) && f.date < b).reduce((t, f) => t + f.amount, 0);
+if (lv && lv.stats && lv.equity.length) {
+  let pk = -Infinity, dd = 0;
+  const own = lv.equity.map((e) => e.eq - flowsIn(null, e.date));
+  for (const v of own) { pk = Math.max(pk, v); dd = Math.max(dd, 1 - v / pk); }
+  lv.stats.ret = own[own.length - 1] / lv.capital - 1; lv.stats.mdd = dd;
+}
 // profit by day
 const daily = [];
 if (lv) lv.equity.forEach((e, k) => {
-  const prev = k ? lv.equity[k - 1] : { eq: res.capital, bench: res.capital };
-  daily.push({ date: e.date, time: e.time || null, prov: !!e.prov, eq: e.eq, pnl: Math.round((e.eq - prev.eq) * 100) / 100, pct: e.eq / prev.eq - 1, bench: e.bench / prev.bench - 1 });
+  const prev = k ? lv.equity[k - 1] : { eq: lv.capital, bench: lv.capital };
+  const base = prev.eq + (k ? flowsIn(prev.date, e.date) : 0);
+  daily.push({ date: e.date, time: e.time || null, prov: !!e.prov, eq: e.eq, pnl: Math.round((e.eq - base) * 100) / 100, pct: e.eq / base - 1, bench: e.bench / prev.bench - 1 });
 });
 // by playbook (and the hedge)
 const byPb = {};
@@ -410,14 +437,16 @@ if (state.deriv && state.asOf) {
 }
 fs.writeFileSync('data/state.json', JSON.stringify(state));
 // the account-wide daily brake (checked after every run, acted on from the next one, five minutes later): once the whole
-// account (stocks, derivatives, coins) is 3% below where it stood at the New York day's first run, no part opens new
+// account (stocks, derivatives, coins) is 3% below its value at the last run of the day before (a gap at the open counts
+// too, and so does a day whose session started late), no part opens new
 // risk for the rest of that day; open positions keep their own stops and exits. The evening decision lifts it
 {
   const BRAKE = 0.03, le = lv && lv.equity.length ? lv.equity[lv.equity.length - 1] : null;
   if (le && isFinite(le.eq)) {
     const tot = le.eq + ((state.account && state.account.flowsAfter) || 0) + (dst ? Dv.equity(dst) : 0) + ((cv && cv.eq) || 0) + transit();
     let ch = false;
-    if (!alloc.day || alloc.day.date !== etToday) { alloc.day = { date: etToday, start: Math.round(tot * 100) / 100 }; ch = true; }
+    if (!alloc.day || alloc.day.date !== etToday) { alloc.day = { date: etToday, start: alloc.day && alloc.day.last > 0 ? alloc.day.last : Math.round(tot * 100) / 100 }; }
+    alloc.day.last = Math.round(tot * 100) / 100; ch = true;
     const chg = alloc.day.start > 0 ? tot / alloc.day.start - 1 : 0;
     if (chg <= -BRAKE && !(alloc.brake && alloc.brake.date === etToday)) {
       alloc.brake = { date: etToday, loss: Math.round(chg * 1e4) / 1e4, at: new Date().toISOString(), why: `계좌 전체가 오늘 ${(chg * 100).toFixed(1)}%: 하루 손실 한도(−3%)에 닿아 오늘은 새 매매를 멈춥니다` };

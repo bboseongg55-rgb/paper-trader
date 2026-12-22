@@ -8,40 +8,15 @@
 //    which is what the engine uses for day trades and for stops during the day
 import fs from 'node:fs';
 import * as S from './sources.mjs';
+import { EARLY_CLOSE, etParts, isTradingDay } from './nyse.mjs';
 
 const FORCE = process.argv.includes('--force');
-// NYSE full holidays and 1 PM early closes for any year, from the exchange's standing rules (unscheduled closures,
-// such as a national day of mourning, are not known in advance)
-function nyseCal(y) {
-  const iso = (m, d) => new Date(Date.UTC(y, m - 1, d)).toISOString().slice(0, 10);
-  const wd = (m, d) => new Date(Date.UTC(y, m - 1, d)).getUTCDay();
-  const nth = (m, w, n) => { let d = 1 + ((w - wd(m, 1) + 7) % 7) + (n - 1) * 7; return iso(m, d); };
-  const last = (m, w) => { const dim = new Date(Date.UTC(y, m, 0)).getUTCDate(); return iso(m, dim - ((wd(m, dim) - w + 7) % 7)); };
-  const obs = (m, d) => (wd(m, d) === 6 ? iso(m, d - 1) : wd(m, d) === 0 ? iso(m, d + 1) : iso(m, d));
-  // Easter (anonymous Gregorian algorithm), Good Friday two days before
-  const a = y % 19, b = Math.floor(y / 100), c = y % 100, d0 = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
-  const h = (19 * a + b - d0 - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m0 = Math.floor((a + 11 * h + 22 * l) / 451);
-  const em = Math.floor((h + l - 7 * m0 + 114) / 31), ed = ((h + l - 7 * m0 + 114) % 31) + 1;
-  const hol = [wd(1, 1) === 6 ? null : obs(1, 1), nth(1, 1, 3), nth(2, 1, 3), new Date(Date.UTC(y, em - 1, ed - 2)).toISOString().slice(0, 10), last(5, 1), obs(6, 19), obs(7, 4), nth(9, 1, 1), nth(11, 4, 4), obs(12, 25)].filter(Boolean);
-  const tg = nth(11, 4, 4), early = [new Date(Date.parse(tg + 'T12:00:00Z') + 864e5).toISOString().slice(0, 10)];
-  if (wd(7, 4) >= 2 && wd(7, 4) <= 5) early.push(iso(7, 3));
-  if (wd(12, 24) >= 1 && wd(12, 24) <= 4) early.push(iso(12, 24));
-  return { hol, early };
-}
-const HOLIDAYS = { has: (date) => nyseCal(+date.slice(0, 4)).hol.includes(date) };
-const EARLY_CLOSE = { has: (date) => nyseCal(+date.slice(0, 4)).early.includes(date) };
 const BAD_NAME = /warrant|\bunits?\b|\bright(s)?\b|preferred|pfd|depositary shares representing|notes due|debenture|subordinated|trust preferred|% /i;
 const readJSON = (f, dflt) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return dflt; } };
 const writeJSON = (f, v) => fs.writeFileSync(f, JSON.stringify(v));
 const r2 = (v) => (v >= 10 ? Math.round(v * 100) / 100 : Math.round(v * 10000) / 10000);
 const cleanName = (n) => String(n).replace(/\s+(Common Stock|Class A Common Stock|Ordinary Shares|American Depositary Shares)\b.*$/, '').slice(0, 40);
 
-function etParts(d = new Date()) {
-  const f = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-  const p = Object.fromEntries(f.formatToParts(d).map((x) => [x.type, x.value]));
-  return { date: `${p.year}-${p.month}-${p.day}`, hm: `${p.hour}:${p.minute}` };
-}
-const isTradingDay = (date) => { const wd = new Date(date + 'T12:00:00Z').getUTCDay(); return wd >= 1 && wd <= 5 && !HOLIDAYS.has(date); };
 function prevTradingDay(date) {
   let d = new Date(date + 'T12:00:00Z');
   do { d = new Date(d.getTime() - 864e5); } while (!isTradingDay(d.toISOString().slice(0, 10)));

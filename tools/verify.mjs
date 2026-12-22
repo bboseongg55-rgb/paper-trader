@@ -18,7 +18,7 @@ const readJSON = (f, d) => { try { return JSON.parse(fs.readFileSync(ROOT + f, '
 const gz = (f) => JSON.parse(zlib.gunzipSync(fs.readFileSync(ROOT + f)));
 const r3 = (v) => Math.round(v * 1000) / 1000;
 
-export const VERSION = 6;   // 2: the long record (2009 on) when data/hist has it; 3: earnings reports (the ea method, the pullback filter, the guard): 5: the trade journal; 6: the anomaly baskets (hi, lv, rv)
+export const VERSION = 7;   // 2: the long record (2009 on) when data/hist has it; 3: earnings reports (the ea method, the pullback filter, the guard): 5: the trade journal; 6: the anomaly baskets (hi, lv, rv); 7: pinned prices are not bought, the trend futures hold 3 (as the account does)
 export const RULE = '30건 이상(전반·후반 각 10건 이상), 수수료·슬리피지를 뺀 평균 R과 손익이 전체·전반·후반 모두 0보다 큼';
 function stat(xs) {
   const n = xs.length, m = n ? xs.reduce((a, x) => a + x.R, 0) / n : 0, sd = n > 1 ? Math.sqrt(xs.reduce((a, x) => a + (x.R - m) ** 2, 0) / (n - 1)) : 0;
@@ -339,6 +339,40 @@ export function cryptoChecks(C, prev) {
   out.push(untested('c_tok', 'crypto', '토큰화 주식 추세(크라켄, 24시간)', 'trend', '과거 시세가 30일(720시간)뿐이라 표본 부족'));
   out.push(untested('c_arb', 'crypto', '거래소 간 차익', 'carry', '과거 거래소별 호가 자료가 없어 백테스트 불가'));
   out.forEach((x) => { x.cryptoKey = key; });
+  return out;
+}
+// ── the locked method (strategy.json, owner 2026-12-21: "매매기법을 확립해"). The checks above still run every night, but
+// they no longer choose what trades: picking whatever passed so far, replayed year by year from 2014, made 5.0% a year
+// (Sharpe 0.38, the median of 7 rebalancing dates) against 9.4% (0.68) for momentum + earnings kept fixed and 10.9%
+// (0.61) for the S&P 500; the picked set changed in 9 to 12 of the 12 years. A locked method trades until its own record breaks it:
+//   - its average R or its profit over the whole history falls to zero or below, or
+//   - its live trades (liveMinTrades or more) average below zero with t at or under liveT.
+// Nothing is added between the quarterly reviews. Each item keeps the check's own verdict in `check`, so applying the
+// lock again to a saved file changes nothing.
+export function liveStats(trades) {
+  const by = {}, out = {};
+  for (const x of trades || []) if (Number.isFinite(x.R)) (by[x.pb] = by[x.pb] || []).push({ R: x.R, pnl: x.pnl || 0 });
+  for (const k in by) out[k] = stat(by[k]);
+  return out;
+}
+export function applyLock(ver, S, live) {
+  if (!ver || !ver.items || !S || !S.allow) return ver;
+  const out = Object.assign({}, ver, { found: ver.found || { allow: ver.allow, cfg: ver.cfg } }), sus = S.suspend || {};
+  out.items = ver.items.map((x0) => {
+    const x = Object.assign({}, x0, { check: x0.check || { pass: !!x0.pass, why: x0.why } });
+    if (x.book === 'all' || x.overlay) { if (x.overlay) x.pass = !!(S.cfg && S.cfg[x.k]); return x; }
+    const locked = (S.allow[x.book] || []).includes(x.k.replace(/^c_/, '')), lv = (live || {})[x.k];
+    const broken = locked && x.all && !(x.all.avgR > 0 && x.all.pnl > 0), liveBad = locked && x.book === 'stock' && lv && lv.n >= (sus.liveMinTrades || 30) && lv.t <= (sus.liveT || -2);
+    x.pass = locked && !broken && !liveBad;
+    x.why = x.pass ? '통과' : broken ? '확정 기법이지만 전체 기록이 손실로 바뀌어 새 매매를 멈춤' : liveBad ? `확정 기법이지만 실제 매매 ${lv.n}건 평균 ${lv.avgR}R(t ${lv.t})로 새 매매를 멈춤`
+      : x.check.pass ? `${S.name}에 넣지 않음(매일 점검만 합니다). 다음 검토는 ${S.reviewAfter} 이후` : x.check.why;
+    return x;
+  });
+  const on = (book, k) => out.items.some((x) => x.book === book && x.k.replace(/^c_/, '') === k && x.pass);
+  out.allow = { stock: (S.allow.stock || []).filter((k) => on('stock', k)).concat(S.cfg && S.cfg.hedge ? ['hedge'] : []), deriv: (S.allow.deriv || []).filter((k) => on('deriv', k)), crypto: [] };
+  out.allow.crypto = (S.allow.crypto || []).filter((k) => (k === 'basis' ? out.allow.deriv.includes('basis') : on('crypto', k)));
+  out.cfg = Object.assign({}, ver.cfg, S.cfg || {});
+  out.lock = { v: S.v, name: S.name, locked: S.locked, reviewAfter: S.reviewAfter, why: S.why };
   return out;
 }
 export function rpOf(MS) {

@@ -33,7 +33,11 @@
     // options at Robinhood: no commission; regulatory and clearing fees about $0.04 per contract per side (확인필요)
     optFee: 0.04,
     rpSpread: 0.0025,           // RP rate = US 1-month T-bill yield − 0.25%p (확인필요)
-    cta: { fast: 20, slow: 100, l1: 60, l2: 120, vol: 60, stopK: 4, maxPos: 5, marginCap: 0.5, rho: 0.3 },
+    // maxPos counts the trend positions only (the curve's two legs and the basis leg used to take 3 of the 5 places, so
+    // the account held at most 2-3 trends while the check tested 5). 3 keeps what the account has really held: over
+    // 2007-2026 five places earned more in the first half but nothing in the second (+0.03R, t 0.39), with a drawdown
+    // of 24% against 14% for two
+    cta: { fast: 20, slow: 100, l1: 60, l2: 120, vol: 60, stopK: 4, maxPos: 3, marginCap: 0.5, rho: 0.3 },
     // rates (verified 1990–2026 by tools/verify.mjs, owner 2026-11-26): the 2-year/10-year Treasury curve, DV01-neutral
     // with ZT and ZN futures. Steepener (2-year bought, 10-year sold) once the 10y−2y spread has risen 15bp or more over
     // 63 trading days, flattener once it has fallen as much; out when that 63-day change turns the other way or the
@@ -296,8 +300,9 @@
     for (const k of held) { const t = sig[k], p = st.fut[k]; if (t && !p.curve && !p.basis) { const r = Math.abs(p.qty) * t.sd * p.px * p.mult; risk2 += r * r; } }
     const cands = ctx.brake || !ctaOn ? [] : FUT.filter((f) => !st.fut[f.key] && sig[f.key] && Math.abs(sig[f.key].s) === 1).map((f) => ({ f, t: sig[f.key], dir: Math.sign(sig[f.key].s) }))
       .filter((c) => tilt(c.f, c.dir) > 0).sort((a, b) => b.t.strength * tilt(b.f, b.dir) - a.t.strength * tilt(a.f, a.dir));
+    const nTrend = () => Object.values(st.fut).filter((p) => !p.curve && !p.basis).length;
     for (const c of cands) {
-      if (Object.keys(st.fut).length >= CFG.cta.maxPos) break;
+      if (nTrend() >= CFG.cta.maxPos) break;
       const q = (ctx.fut || {})[c.f.key], c1 = q && q.c1;
       if (!c1 || !(c1.px > 0)) continue;
       const use = c1.exp && days(d, c1.exp) <= ROLL_DAYS && q.c2 && q.c2.px > 0 ? q.c2 : c1;
@@ -307,7 +312,7 @@
       if (n === 0 && want >= 0.4 && one <= per * 2.5) n = 1;
       if (n < 1) continue;
       const add = n * one, est = Math.sqrt(risk2 + add * add + 2 * CFG.cta.rho * Math.sqrt(risk2) * add);
-      if (est > daily$ * 1.25 && Object.keys(st.fut).length >= 1) continue;
+      if (est > daily$ * 1.25 && nTrend() >= 1) continue;
       const margin = n * use.px * c.f.mult * c.f.mr;
       if (marginUsed(st) + margin > Math.max(0, st.cash - optRisk(st)) * CFG.cta.marginCap) continue;
       openFut(st, c.f, c.dir * n, use, now, d, `${GROUP_NAME[c.f.g]} ${c.dir > 0 ? '상승' : '하락'} 추세: 60일 ${pc(c.t.r1)}, 120일 ${pc(c.t.r2)}, 20일 평균이 100일 평균 ${c.t.ef > c.t.es ? '위' : '아래'}. 하루 변동 ${(c.t.sd * 100).toFixed(1)}% 기준 ${n}계약(1계약 하루 위험 약 ${usd(one)})`);

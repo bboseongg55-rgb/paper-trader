@@ -9,6 +9,8 @@ import fs from 'node:fs';
 import { execSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import * as S from './sources.mjs';
+import { etParts } from './nyse.mjs';
+import { sessionLate } from './session_watch.mjs';
 const require = createRequire(import.meta.url);
 const C = require('../crypto.js');
 
@@ -110,6 +112,18 @@ const save = (full) => {
   return sh('bash tools/save.sh crypto');
 };
 
+// the stock session's watch (tools/session_watch.mjs), after every pull: a missing session is started from here
+let watchSent = 0;
+function watchSession() {
+  try {
+    const now = new Date(), { date } = etParts(now), doc = readJSON(`data/intraday/${date}.json`, null), live = readJSON('data/live.json', { days: [] });
+    const why = sessionLate({ now, snaps: doc && doc.snaps, done: (live.days || []).some((d) => d.date === date && d.final), sentAt: watchSent });
+    if (!why) return;
+    watchSent = now.getTime();
+    console.log('stock session missing', why, sh('gh workflow run trade.yml --ref main -f mode=session') || 'started');
+  } catch (e) { console.log('session watch failed', String(e.message || e).slice(0, 160)); }
+}
+
 let st = readJSON('data/crypto/state.json', null);
 let lastView = 0, lastState = Date.now(), lastPull = 0, ticks = 0, seeded = false, lastRates = 0;
 // a stopped job (cancelled or out of time) saves everything first
@@ -120,7 +134,7 @@ sh('git config user.email "41898282+github-actions[bot]@users.noreply.github.com
 console.log('crypto loop start', new Date().toISOString(), st ? `equity ${st.eq}` : 'no account yet');
 while (Date.now() < END) {
   const now = Date.now();
-  if (now - lastPull >= PULL) { pull(); lastPull = now; }
+  if (now - lastPull >= PULL) { pull(); lastPull = now; watchSession(); }
   if (now - FUND.tried >= 3600e3) { FUND.tried = now; await fundRates(); }
   const q = await poll(), nVenues = Object.keys(q.books).length;
   // one bad tick is logged and the loop goes on (the state is saved as usual)
