@@ -4,6 +4,15 @@
 const soloLock = () => { const c = S && S.alloc && S.alloc.cio; return c && c.lock && c.lock.only ? c.lock : null; };
 const times = (v) => `${fmt(v, 2)}배`;
 const nextTxt = (n) => (n.in === 0 ? '오늘 장 마감' : `${md(n.date)}(${WD[new Date(n.date + 'T12:00:00Z').getUTCDay()]})`);
+// what the next close will change while the account is not yet what the method wants: positions of earlier methods are
+// sold, free places are filled (nothing to say when it holds its full list, or may not buy)
+function changeTxt() {
+  const V = S.dv, a = S.account, has = (f) => new Set(a.open.filter(f).map((p) => p.sym)).size, old = has((p) => p.pb !== 'dv' && p.kind !== 'bond'), free = V.top - has((p) => p.pb === 'dv');
+  if (!(old || free > 0) || (a.risk && a.risk.blocked && a.risk.blocked.length) || !S.alloc.cio.items.some((x) => x.book === 'stock' && x.on)) return '';
+  const at = '다음 장 마감 직전(뉴욕 시간 15:50)에';
+  return old ? `${at} 이전 방법으로 산 ${old}종목을 모두 팔고, 아래 순위의 위에서부터 ${V.top}종목을 삽니다.` : `빈 자리 ${free}개는 ${at} 순위가 높은 종목으로 채웁니다.`;
+}
+const changeHTML = () => { const t = changeTxt(); return t ? `<p class="note mt-chg"><i aria-hidden="true"></i><span>${esc(t)}</span></p>` : ''; };
 // the market's volume against its usual level, one bar a day; a day over 1× is the loud share of that day (G: the
 // scale's own strip on the right)
 function volumeHTML(V) {
@@ -53,14 +62,14 @@ function methodHTML() {
   const V = S.dv, L = soloLock(), c = S.alloc.cio, own = S.account.open.filter((p) => p.pb === 'dv'), names = new Set(own.map((p) => p.sym)).size, inv = own.reduce((t, p) => t + p.value, 0) / (totalNow() || 1);
   return `<h2>${esc(L.name)}</h2><p class="mt-lead">200일선에서 벌어진 정도(이격도)를 시장 거래량으로 둘로 나눕니다. 조용한 날 지수보다 꾸준히 강했는데 거래량이 터진 날 유난히 밀린 종목을 삽니다.</p>`
     + kv([['보유', `${names}종목 <small class="muted">목표 ${V.top}</small>`], ['투자한 비중', `${fmt(inv * 100, 0)}%`], ['다음 종목 교체', nextTxt(V.next)]])
-    + volumeHTML(V) + rankHTML(V) + recordHTML(L, c)
+    + changeHTML() + volumeHTML(V) + rankHTML(V) + recordHTML(L, c)
     + `<details class="teamlog"><summary>매매 규칙 전체</summary><dl class="mt-rules">${RULES8.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl><p class="mt-note">${md(L.locked)}에 고정했고, 다음 검토는 ${md(L.reviewAfter)} 이후입니다.</p></details>`;
 }
 // the account screen's short version
 function methodSummaryHTML() {
   const V = S.dv, L = soloLock(), on = S.alloc.cio.items.some((x) => x.book === 'stock' && x.on);
   return `<div class="band"></div><h2>운용 방식</h2><div class="aisum"><p class="h">${on ? `${esc(L.name)} 하나로 매매합니다` : `${esc(L.name)}: 점검에 걸려 새 매매를 멈췄습니다`}</p>
-    <p class="lline">조용한 날 지수보다 강했고 거래량이 터진 날 과하게 밀린 대형주 ${V.top}종목을 삽니다. 다음 종목 교체는 ${nextTxt(V.next)}입니다.</p><a href="#team">순위와 백테스트 보기</a></div>`;
+    <p class="lline">조용한 날 지수보다 강했고 거래량이 터진 날 과하게 밀린 대형주 ${V.top}종목을 삽니다. 다음 종목 교체는 ${nextTxt(V.next)}입니다.</p>${changeTxt() ? `<p class="lline">${esc(changeTxt().replace('아래 순위의', '순위'))}</p>` : ''}<a href="#team">순위와 백테스트 보기</a></div>`;
 }
 // a finger or a pointer on the volume bars names the day
 for (const ev of ['pointerover', 'pointerdown', 'pointerout']) document.addEventListener(ev, (e) => {

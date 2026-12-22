@@ -265,7 +265,7 @@ function renderAccount() {
     cashNow < 0 ? ['증거금 대출(주식)', usd(-cashNow)] : ['현금·RP', usd(cashAll)],
     ['투자 중', `<span id="kvInv">${usd(total - cashAll)}</span>`],
   ].concat([
-    [S.asOf.prov ? '오늘 손익' : '마지막 거래일 이후', `<span id="kvDay" class="${cls(total - prevTotal)}">${sgnUsd(total - prevTotal)}</span>`],
+    [S.asOf.prov ? '오늘 손익' : eqs.length > 1 ? `${md(eqs[eqs.length - 2].date)} 종가 이후` : '시작 후', `<span id="kvDay" class="${cls(total - prevTotal)}">${sgnUsd(total - prevTotal)}</span>`],
     ['총 손익', `<span id="kvAll" class="${cls(total - S.capital)}">${sgnUsd(total - S.capital)}</span>`],
   ]));
   acctPrev = prevTotal;
