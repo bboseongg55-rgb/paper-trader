@@ -1,0 +1,103 @@
+// Checks for the disparity-split method (dv) and everything it needs (node tools/test_dv.mjs). No network, no writes.
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const E = require('../engine.js');
+const tests = [];
+const test = (name, fn) => tests.push([name, fn]);
+const near = (a, b, tol, msg) => assert.ok(Math.abs(a - b) <= tol, `${msg || ''} ${a} vs ${b}`);
+
+// ── synthetic data: n stocks driven by one index and their own noise, in `secs` sectors
+const rng = (s) => () => (s = (s * 16807) % 2147483647) / 2147483647;
+const gauss = (r) => Math.sqrt(-2 * Math.log(r() + 1e-12)) * Math.cos(2 * Math.PI * r());
+function days(T, from = '2024-01-02') { const out = [], d = new Date(from + 'T12:00:00Z'); while (out.length < T) { const w = d.getUTCDay(); if (w && w < 6) out.push(d.toISOString().slice(0, 10)); d.setUTCDate(d.getUTCDate() + 1); } return out; }
+function market(o = {}) {
+  const T = o.T || 420, n = o.n || 70, secs = o.secs || 14, vol = o.vol || 0.02, r = rng(o.seed || 11), dates = days(T), mk = [0];
+  for (let t = 1; t < T; t++) mk.push(gauss(r) * 0.008 + 0.0003);
+  let p = 5000; const spx = mk.map((x) => (p *= Math.exp(x)));
+  const syms = Array.from({ length: n }, (_, i) => { const beta = 0.6 + (i % 9) / 10; let q = 100 + i; return { s: 'S' + i, n: 'Company number ' + i, sec: 'Sector ' + (i % secs), c: mk.map((x) => +(q *= Math.exp(beta * x + gauss(r) * vol)).toFixed(4)), e: '1'.repeat(T) }; });
+  const mv = dates.map((_, t) => (t % 7 === 0 ? 1.6 : t % 23 === 0 ? 2.4 : 0.95 + (t % 5) / 50));
+  return { seed: { dates, spx, syms }, mv };
+}
+const prep = (m, x) => E.prepare(m.seed, { days: [] }, (x && x.intra) || {}, Object.assign({ mvol: () => m.mv }, x));
+const base = (D, o) => Object.assign({ from: 270, to: D.dates.length - 1, capital: 1e6, params: E.DEFAULTS, adaptive: false, log: false, allow: ['dv'], brakes: 'emergency', force: { lev: 1, regimeLevel: 0 } }, o);
+const buys = (r) => r.trades.map((x) => ({ sym: x.sym, date: x.entryDate, entry: x.entry, qty: x.qty, stop: x.stop0, sec: x.sec })).concat(r.open.map((x) => ({ sym: x.sym, date: x.entryDate, entry: x.entry, qty: x.qty, stop: x.stop0, sec: x.sec })));
+
+// ── the score
+test('the quiet and loud parts are the weighted sums of the residual days, split by the market volume', () => {
+  const m = market(), D = prep(m), t = 330, row = E.dvRank(D, t).find((x) => D.S[x.i].s === 'S5'), c = D.S.find((x) => x.s === 'S5').c;
+  const lr = c.map((v, k) => (k ? Math.log(v / c[k - 1]) : NaN)), mk = D.spx.map((v, k) => (k ? Math.log(v / D.spx[k - 1]) : 0));
+  const beta = (k) => { let n = 0, sx = 0, sy = 0, sxx = 0, sxy = 0; for (let j = k - 249; j <= k; j++) if (Number.isFinite(lr[j])) { n++; sx += mk[j]; sy += lr[j]; sxx += mk[j] ** 2; sxy += mk[j] * lr[j]; } return Math.min(3, Math.max(0, (sxy - sx * sy / n) / (sxx - sx * sx / n))); };
+  let q = 0, z = 0;
+  for (let k = 0; k < 199; k++) { const j = t - k, b = j - 1 >= 250 ? beta(j - 1) : 1, e = lr[j] - b * mk[j], w = (199 - k) / 200, l = k ? Math.min(1, Math.max(0, m.mv[j] - 1)) : 0; q += w * e * (1 - l); z += w * e * l; }
+  near(row.q, q, 1e-9, 'quiet'); near(row.z, z, 1e-9, 'loud');
+});
+test('the two parts add up to the 200-day disparity of the residual series', () => {
+  const m = market(), D = prep(m), t = 400, row = E.dvRank(D, t)[3], res = E.dvAux(D).res[row.i];
+  let s = 0; const cum = []; for (let j = 0; j <= t; j++) { s += Number.isFinite(res[j]) ? res[j] : 0; cum.push(s); }
+  near(row.q + row.z, cum[t] - cum.slice(t - 199, t + 1).reduce((a, b) => a + b, 0) / 200, 1e-9);
+});
+test("today's volume is not used today; yesterday's is", () => {
+  const m = market(), t = m.seed.dates.length - 1, ids = (mv) => E.dvRank(prep({ seed: m.seed, mv }), t).map((x) => x.i + ':' + x.score.toFixed(6)).join(' ');
+  const a = m.mv.slice(), b = m.mv.slice(), c = m.mv.slice(); a[t] = null; b[t] = 3; c[t - 1] = 3;
+  assert.equal(ids(a), ids(b)); assert.notEqual(ids(a), ids(c));
+});
+test('a day with no volume record counts as an ordinary day', () => {
+  const m = market(), none = E.dvRank(prep({ seed: m.seed, mv: m.mv.map(() => null) }), 400), flat = E.dvRank(prep({ seed: m.seed, mv: m.mv.map(() => 0.9) }), 400);
+  assert.deepEqual(none.map((x) => x.i), flat.map((x) => x.i)); assert.ok(none.every((x) => x.z === 0));
+});
+test('a stock without 180 real closes in the last 200 days is not ranked', () => {
+  const m = market(); for (let t = 300; t < 330; t++) m.seed.syms[4].c[t] = null;
+  const D = prep(m), has = (t) => E.dvRank(D, t).some((x) => D.S[x.i].s === 'S4');
+  assert.ok(has(299)); assert.ok(!has(400)); assert.ok(E.dvRank(D, 400).length === 69);
+});
+
+// ── the trades
+test('the first close buys at most 15, sized by the swing, with the stop six swings under the fill', () => {
+  const m = market(), D = prep(m), r = E.simulate(D, base(D, { to: 270 }));
+  assert.equal(r.open.length, 15);
+  const top = E.dvRank(D, 270).slice(0, 30).map((x) => D.S[x.i].s);
+  for (const p of r.open) {
+    const v = Math.max(D.S.find((x) => x.s === p.sym).vol[270], 0.01), w = Math.min(0.0145 / 15 / v, 0.15);
+    assert.equal(p.pb, 'dv'); assert.ok(top.includes(p.sym), 'inside the top 30');
+    near((p.qty * p.entry) / 1e6, w, 0.0005, 'weight'); near(p.stop, p.entry - 6 * v * (p.entry / 1.001), 0.02, 'stop');
+  }
+});
+test('at most four of one sector', () => {
+  const m = market({ secs: 5 }), D = prep(m), r = E.simulate(D, base(D, { to: 270 })), n = {};
+  for (const p of r.open) n[p.sec] = (n[p.sec] || 0) + 1;
+  assert.equal(r.open.length, 15); assert.ok(Math.max(...Object.values(n)) <= 4);
+  for (const x of m.seed.syms) x.sec = '기타';
+  const D2 = prep(m); assert.deepEqual(new Set(E.simulate(D2, base(D2, { to: 270 })).open.map((p) => p.sym)), new Set(E.dvRank(D2, 270).slice(0, 15).map((x) => D2.S[x.i].s)), 'the unknown sector has no cap');
+});
+test('ranks are looked at every 21 days, a stopped place is filled at the same close, and a stopped name rests ten days', () => {
+  const m = market({ T: 900, vol: 0.03, seed: 5 }), D = prep(m), r = E.simulate(D, base(D)), at = (d) => D.dates.indexOf(d);
+  const out = r.trades.filter((x) => /순위 밖/.test(x.reason)), st = r.trades.filter((x) => /손절/.test(x.reason));
+  assert.ok(out.length > 20 && st.length > 10, `${out.length} rank sales, ${st.length} stops`);
+  for (const x of out) { assert.equal(at(x.exitDate) % 21, 0); assert.ok(!E.dvRank(D, at(x.exitDate)).slice(0, 30).some((y) => D.S[y.i].s === x.sym), 'sold inside the top 30'); }
+  assert.ok(r.trades.every((x) => /순위 밖|손절/.test(x.reason)), 'no other exits');
+  const all = buys(r);
+  for (const x of st) assert.ok(!all.some((b) => b.sym === x.sym && at(b.date) >= at(x.exitDate) && at(b.date) < at(x.exitDate) + 10), `${x.sym} bought again too soon`);
+  assert.ok(r.equity.every((e) => e.n === 15), 'always fifteen names');
+});
+test('the stop never moves', () => {
+  const m = market({ T: 700, seed: 9 }), D = prep(m), r = E.simulate(D, base(D));
+  assert.equal(r.open.length, 15); for (const p of r.open) assert.equal(p.stop, p.stop0);
+});
+test('a stop touched during the session sells there, and the place is filled at the close', () => {
+  const m = market(), D0 = prep(m), h = E.simulate(D0, base(D0, { to: 300 })).open[0], d = D0.dates[301], px = +(h.stop * 0.995).toFixed(2);
+  const D = prep(m, { intra: { [d]: { syms: [h.sym], snaps: [{ t: '11:00', spx: null, p: [px] }] } } }), r = E.simulate(D, base(D, { to: 301 }));
+  const x = r.trades.find((y) => y.sym === h.sym && y.exitDate === d);
+  assert.ok(x && /장중 11:00/.test(x.reason)); assert.equal(r.open.length, 15); assert.ok(!r.open.some((p) => p.sym === h.sym));
+});
+test('nothing is bought while the market is open or on a brake day', () => {
+  const m = market(), D = prep(m), zero = Object.fromEntries(E.METHODS.map((k) => [k, 0]));
+  assert.ok(E.METHODS.includes('dv'));
+  assert.equal(E.simulate(D, base(D, { to: 280, tilt: () => zero })).open.length, 0);
+  D.prov = { t: 270, time: '11:00' }; assert.equal(E.simulate(D, base(D, { to: 270 })).open.length, 0);
+});
+
+let bad = 0;
+for (const [name, fn] of tests) { try { await fn(); console.log('ok  ', name); } catch (e) { bad++; console.log('FAIL', name, '\n     ', String((e && e.message) || e).split('\n')[0].slice(0, 200)); } }
+console.log(`${tests.length - bad} of ${tests.length} passed`);
+if (bad) process.exit(1);

@@ -103,6 +103,13 @@
     // - lv: low volatility (Ang, Hodrick, Xing & Zhang 2006): the same, ranked by the lowest 60-day volatility
     // - rv: short-term reversal (Jegadeesh 1990): each close buy the `top` biggest `look`-day losers, sell after `hold` days
     fac: { hi: { every: 21, top: 6, keep: 15, stopK: 3 }, lv: { every: 21, top: 6, keep: 15, stopK: 3, volN: 60 }, rv: { top: 4, look: 5, hold: 5, stopK: 3 } },
+    // the disparity split by the whole market's volume (dvAux, dvRank; owner 2026-12-21: "이격도와 볼륨을 고려해서 독자적인
+    // 너만의 매매법"): the 200-day log disparity of a stock's own moves (its beta × the S&P 500 taken out) is exactly a
+    // weighted sum of the daily moves, so the market's volume splits it into the part made on ordinary days (quiet) and
+    // the part made on days the whole market traded heavily (loud: from lo × to hi × the usual volume). Bought: strong on
+    // the quiet days, pushed down on the loud ones. Numbers fixed on 2010-2018 before 2019-2026 was looked at
+    // (docs/superpowers/specs/2026-12-21-disparity-split-design.md); not to be tuned
+    dv: { look: 200, lo: 1, hi: 2, beta: 250, betaMin: 150, betaMax: 3, volN: 60, volMin: 45, every: 21, top: 15, keep: 30, sector: 4, vol: 0.0145, cap: 0.15, stopK: 6, cool: 10, minDays: 180, minNames: 50 },
     hedgeFlex: 1, hedgeBond: 'US10Y', hedgeBondCorr: -0.1, defSecs: ['Consumer Staples', 'Utilities', 'Health Care'], defUp: 1.5, defDown: 0.5, defHedge: 0.5,
     selectEvery: 20, selectWindow: 120, selectMinTrades: 5, selectTrialM: 0.25, selectTiers: [1, 0.5, 0.17], selectLoserM: 0.17,
     // bonds: at most 4 at a time, bought at the close while the bond's total-return index is above its 100-day average
@@ -150,7 +157,7 @@
   // took 15% of the stock account). There is no trend left in it, only the risk that the deal fails
   const MIN_SWING = 0.004;
   // every method the book knows (a day that must open nothing new sets each of these to 0)
-  const METHODS = ['bo', 'pb', 'dt', 'bd', 'sb', 'ch', 'cs', 'mo', 'ea', 'rt', 'lt', 'hi', 'lv', 'rv'];
+  const METHODS = ['bo', 'pb', 'dt', 'bd', 'sb', 'ch', 'cs', 'mo', 'ea', 'rt', 'lt', 'hi', 'lv', 'rv', 'dv'];
   // what the journal records for a buy (the labels for the account screen)
   const JOURNAL_LABEL = {
     rs: { name: '상대강도', top: '상위 10%', high: '상위 25%', mid: '그 아래' },
@@ -158,7 +165,7 @@
     vol: { name: '하루 변동폭', calm: '1.8% 미만', mid: '1.8~3%', wild: '3% 넘음' },
     mkt: { name: 'S&P 500', up: '50일선 위', down: '50일선 아래' },
   };
-  const PB_NAME = { bo: '신고가 돌파', pb: '추세 눌림목', dt: '당일 단타', bd: '채권 추세', sb: '하락 돌파 공매도', ch: '차트 저항 돌파', cs: '차트 지지 이탈 공매도', mo: '모멘텀(12-1개월)', ea: '실적 서프라이즈 추세', rt: '저항선 돌파 뒤 눌림목', lt: '장기 저항선 돌파', hi: '52주 고점 근접', lv: '저변동성', rv: '단기 반전' };
+  const PB_NAME = { bo: '신고가 돌파', pb: '추세 눌림목', dt: '당일 단타', bd: '채권 추세', sb: '하락 돌파 공매도', ch: '차트 저항 돌파', cs: '차트 지지 이탈 공매도', mo: '모멘텀(12-1개월)', ea: '실적 서프라이즈 추세', rt: '저항선 돌파 뒤 눌림목', lt: '장기 저항선 돌파', hi: '52주 고점 근접', lv: '저변동성', rv: '단기 반전', dv: '이격 분해' };
   // the four teams and the rules each one owns
   const TEAMS = { select: '종목선정팀', entry: '매수팀', exit: '매도팀', risk: '리스크·헷지팀' };
   const TEAM_OF = { rsMin: 'select', pbRsMin: 'select', dtRsMin: 'select', boLookback: 'select', pbRsi: 'entry', dtMinUp: 'entry',
@@ -306,6 +313,7 @@
     }
     const D = { dates, spx, S, notes, liveDays: days.length, snap, times, prov, bond0, splits: splitAdj.map((a) => ({ sym: a.sym, t: a.t, date: dates[a.t], factor: a.factor })) };
     if (extra && typeof extra.rp === 'function') D.rp = extra.rp(dates);    // RP rate on idle cash per trading day
+    if (extra && typeof extra.mvol === 'function') D.mvol = Float64Array.from(extra.mvol(dates), (v) => (isNum(v) ? v : NaN));   // the market's volume over its usual one, per day (tools/mvol.mjs), used by dvAux
     if (extra && extra.earn && extra.earn.s) D.earn = extra.earn;           // earnings reports (tools/earnings.mjs), used by earnAux
     indicators(D);
     return D;
@@ -590,7 +598,6 @@
     D._mo = out;
     return out;
   }
-  // the day's momentum ranking: eligible stocks above their 200-day average with a positive 12-1 return, best score first
   // ── the anomaly baskets: nearness to the 252-day high, 60-day volatility and the 5-day return, once per data set
   function facAux(D) {
     if (D._fac) return D._fac;
@@ -620,6 +627,61 @@
     A.rank.set(key, lst);
     return lst;
   }
+  // ── the disparity split by the market's volume, once per data set: each day's loudness (0 on an ordinary day, 1 from
+  // twice the usual volume; a day whose volume is not known counts as ordinary), each stock's own moves (its beta to the
+  // S&P 500, measured through the day before, taken out), its 60-day daily swing and its count of real closes
+  function dvAux(D) {
+    if (D._dv) return D._dv;
+    const T = D.dates.length, n = D.bond0 != null ? D.bond0 : D.S.length, K = FIXED.dv, out = { loud: new Float64Array(T), res: [], sd: [], cnt: [], rank: new Map() }, mk = new Float64Array(T);
+    for (let t = 0; t < T; t++) {
+      const v = D.mvol ? D.mvol[t] : NaN, m = t ? Math.log(D.spx[t] / D.spx[t - 1]) : 0;
+      out.loud[t] = isNum(v) ? clamp((v - K.lo) / (K.hi - K.lo), 0, 1) : 0; mk[t] = isNum(m) ? m : 0;
+    }
+    for (let i = 0; i < n; i++) {
+      const x = D.S[i], f = x.f, lr = new Float64Array(T).fill(NaN), res = new Float64Array(T).fill(NaN), sd = new Float64Array(T).fill(NaN), cnt = new Int32Array(T + 1);
+      let sx = 0, sy = 0, sxx = 0, sxy = 0, k = 0, s1 = 0, s2 = 0, m = 0, beta = NaN;
+      for (let t = 0; t < T; t++) {
+        cnt[t + 1] = cnt[t] + (isNum(x.c[t]) ? 1 : 0);
+        if (t && f[t] > 0 && f[t - 1] > 0) lr[t] = Math.log(f[t] / f[t - 1]);
+        const y = lr[t];
+        if (isNum(y)) { res[t] = y - (isNum(beta) ? clamp(beta, 0, K.betaMax) : 1) * mk[t]; sx += mk[t]; sy += y; sxx += mk[t] * mk[t]; sxy += mk[t] * y; k++; s1 += y; s2 += y * y; m++; }
+        const a = t - K.beta, b = t - K.volN;
+        if (a >= 0 && isNum(lr[a])) { sx -= mk[a]; sy -= lr[a]; sxx -= mk[a] * mk[a]; sxy -= mk[a] * lr[a]; k--; }
+        if (b >= 0 && isNum(lr[b])) { s1 -= lr[b]; s2 -= lr[b] * lr[b]; m--; }
+        beta = t >= K.beta && k >= K.betaMin ? (sxy - (sx * sy) / k) / Math.max(sxx - (sx * sx) / k, 1e-12) : NaN;   // used from the next day on
+        if (m >= K.volMin) sd[t] = Math.sqrt(Math.max(0, s2 / m - (s1 / m) ** 2));
+      }
+      out.res.push(res); out.sd.push(sd); out.cnt.push(cnt);
+    }
+    return (D._dv = out);
+  }
+  // the day's list, best first: {i, q quiet part, z loud part, score, dis: the close over its 200-day average}. The score
+  // is the percentile of q/swing plus the percentile of −z/swing among the day's eligible stocks
+  function dvRank(D, t) {
+    const A = dvAux(D), K = FIXED.dv, N = K.look;
+    if (A.rank.has(t)) return A.rank.get(t);
+    const rows = [];
+    for (let i = 0; i < A.res.length; i++) {
+      const x = D.S[i], res = A.res[i], sd = A.sd[i][t];
+      if (!x.e[t] || x.syn || !isNum(x.c[t]) || !isNum(x.sma200[t]) || !isNum(x.vol[t]) || x.vol[t] < MIN_SWING || !(sd > 0) || t < N || A.cnt[i][t + 1] - A.cnt[i][t + 1 - N] < K.minDays) continue;
+      let q = 0, z = 0, miss = 0;
+      for (let k = 0; k < N - 1; k++) {
+        const r = res[t - k]; if (!isNum(r)) { miss++; continue; }
+        const w = ((N - 1 - k) / N) * r, l = k ? A.loud[t - k] : 0;       // today's volume is not known at the close
+        z += w * l; q += w * (1 - l);
+      }
+      if (miss < N * 0.1) rows.push({ i, q, z, qs: q / sd, zs: -z / sd, dis: x.c[t] / x.sma200[t] - 1, score: 0 });
+    }
+    if (rows.length < K.minNames) { A.rank.set(t, []); return []; }
+    for (const key of ['qs', 'zs']) {                                    // percentiles, ties at their average place
+      const o = rows.slice().sort((a, b) => a[key] - b[key]);
+      for (let a = 0; a < o.length;) { let b = a; while (b + 1 < o.length && o[b + 1][key] === o[a][key]) b++; for (let j = a; j <= b; j++) o[j].score += (a + b) / 2 / (o.length - 1); a = b + 1; }
+    }
+    rows.sort((a, b) => b.score - a.score || a.i - b.i);
+    A.rank.set(t, rows);
+    return rows;
+  }
+  // the day's momentum ranking: eligible stocks above their 200-day average with a positive 12-1 return, best score first
   function momRank(D, t) {
     const MO = momAux(D);
     if (MO.rank.has(t)) return MO.rank.get(t);
@@ -687,8 +749,8 @@
     let hedgeTilt = false, hedgeNow = null;          // defensive mode (new buys lean to defensive sectors), the last decision
     const hedgeFlex = opts.hedgeFlex != null ? opts.hedgeFlex : FIXED.hedgeFlex, DEFSEC = new Set(FIXED.defSecs);
     const chartOn = opts.chart != null ? opts.chart : FIXED.chart.on, chartExit = opts.chartExit != null ? opts.chartExit : FIXED.chart.exit;
-    const CH = chartOn || chartExit ? chartAux(D) : null, CHL = CH ? (opts.chartMode === 'retest' ? CH.R : opts.chartMode === 'long' ? CH.LT : CH.L) : null, CK = FIXED.chart, LONGS = ['bo', 'pb', 'ch', 'mo', 'ea', 'rt', 'lt', 'hi', 'lv', 'rv'], CHB = new Set(['ch', 'rt', 'lt']);
-    const momOn = opts.mom != null ? opts.mom : FIXED.mom.on, MK = FIXED.mom;
+    const CH = chartOn || chartExit ? chartAux(D) : null, CHL = CH ? (opts.chartMode === 'retest' ? CH.R : opts.chartMode === 'long' ? CH.LT : CH.L) : null, CK = FIXED.chart, LONGS = ['bo', 'pb', 'ch', 'mo', 'ea', 'rt', 'lt', 'hi', 'lv', 'rv', 'dv'], CHB = new Set(['ch', 'rt', 'lt']);
+    const momOn = opts.mom != null ? opts.mom : FIXED.mom.on, MK = FIXED.mom, VK = FIXED.dv;
     // earnings reports: the ea method, the pullback filter and the guard (each only where the checks kept it)
     const EA = earnAux(D), EK = FIXED.earn, earnFilter = !!opts.earnFilter && !!EA, earnGuard = !!opts.earnGuard && !!EA;
     const nearReport = (i, t) => {
@@ -746,9 +808,9 @@
     // rest do not open new trades and the methods are not ranked against each other; each verified one keeps full risk
     const allow = Array.isArray(opts.allow) ? opts.allow : null;
     const can = (k) => (!only || only === k) && (!allow || allow.includes(k));
-    const scores = Object.assign({ bo: 0, pb: 0, dt: 0, sb: 0, ch: 0, cs: 0, mo: 0, ea: 0, rt: 0, lt: 0, hi: 0, lv: 0, rv: 0 }, (BS ? BS.scores : opts.scores) || {});
+    const scores = Object.assign({ bo: 0, pb: 0, dt: 0, sb: 0, ch: 0, cs: 0, mo: 0, ea: 0, rt: 0, lt: 0, hi: 0, lv: 0, rv: 0, dv: 0 }, (BS ? BS.scores : opts.scores) || {});
     // share of the normal 1-trade risk each playbook may use, set by the strategy tournament
-    let M = allow ? Object.fromEntries(['bo', 'pb', 'dt', 'bd', 'sb', 'ch', 'cs', 'mo', 'ea', 'rt', 'lt', 'hi', 'lv', 'rv'].map((k) => [k, allow.includes(k) ? 1 : 0]))
+    let M = allow ? Object.fromEntries(METHODS.map((k) => [k, allow.includes(k) ? 1 : 0]))
       : Object.assign({ bo: 1, pb: 1, dt: FIXED.selectTrialM, bd: FIXED.selectTrialM, ch: FIXED.selectTrialM, mo: FIXED.selectTrialM, ea: FIXED.selectTrialM }, (BS ? BS.M : opts.mults) || {});   // shorts (sb): a fixed quarter, outside the tournament
     // the allocator's tilt for each method on each day (data/alloc.json), the same in every replay of that day
     let tiltNow = null;
@@ -846,6 +908,7 @@
         f: p.f || undefined, jm: p.jm != null ? p.jm : undefined,
       };
       if (p.pb === 'dt') { tr.k0 = p.k0; tr.k1 = k == null ? 1e9 : k; }
+      if (p.pb === 'dv' && reason.startsWith('손절')) cool.set(p.i, t + VK.cool);   // the rule's own rest after a stop, learning or not
       trades.push(tr);
       positions.splice(positions.indexOf(p), 1);
       return tr;
@@ -866,7 +929,7 @@
         const isGap = tr.R <= -1.5;
         const isMkt = tr.pb !== 'bd' && tr.R <= -0.8 && tr.idx <= -0.03;
         if (tr.pb === 'bo') push(ev.fake, isFake, 12); else if (tr.pb === 'pb') push(ev.pb, tr.R < 0, 12);
-        else if (!CHB.has(tr.pb) && tr.pb !== 'cs' && tr.pb !== 'mo' && tr.pb !== 'ea') { push(ev.dtq, dtQuick, 10); push(ev.dtf, dtFade, 10); }
+        else if (!CHB.has(tr.pb) && tr.pb !== 'cs' && tr.pb !== 'mo' && tr.pb !== 'ea' && tr.pb !== 'dv') { push(ev.dtq, dtQuick, 10); push(ev.dtf, dtFade, 10); }
         push(ev.gap, isGap, 20);
         if (isMkt) ev.mkt.push(t);
         const diag = [], chg = [], evid = [];
@@ -1401,6 +1464,34 @@
           }
         }
       }
+      // the disparity split (dv): every `every` trading days sell what left the top `keep`; every free place (a new account,
+      // a stop, a rank sale) is filled at the same close from the top of the list. The size is a fixed share of the day's
+      // risk for each place, so a wild market is bought less; the stop never moves
+      const dvHeld = () => new Set(positions.filter((p) => p.pb === 'dv').map((p) => p.i)), dvDay = t % VK.every === 0, dvBuy = can('dv') && !blocked.length && riskMul('dv') > 0;
+      if (!prov && (dvBuy || dvHeld().size) && (dvDay || (dvBuy && dvHeld().size < VK.top))) {
+        const lst = dvRank(D, t), keep = new Set(lst.slice(0, VK.keep).map((r) => r.i));
+        if (dvDay && lst.length) for (const p of positions.slice()) if (p.pb === 'dv' && !keep.has(p.i) && isNum(D.S[p.i].c[t]) && t > p.t0) learn(closeTrade(p, t, D.S[p.i].c[t], `이격 분해 순위 밖(상위 ${VK.keep}위 밖, ${VK.every}거래일마다 교체)`), t);
+        if (dvBuy) {
+          const held = dvHeld(), any = new Set(positions.map((p) => p.i)), eq = marked(t);
+          for (let j = 0; j < Math.min(VK.keep, lst.length) && held.size < VK.top; j++) {
+            const r = lst[j], x = D.S[r.i], c = x.c[t];
+            if (any.has(r.i)) continue;
+            const sig = { sym: x.s, name: x.n, pb: 'dv', rs: x.rs[t], price: round(c, 2), taken: false, why: '' };
+            todaySignals.push(sig);
+            if ((cool.get(r.i) || 0) > t) { sig.why = '최근 손절 뒤 쉬는 중'; continue; }
+            if (x.sec !== '기타' && positions.filter((p) => p.pb === 'dv' && D.S[p.i].sec === x.sec).length >= VK.sector) { sig.why = `같은 업종 ${VK.sector}종목 한도`; continue; }
+            const v = sv(x, t), fill = c * (1 + FIXED.slip), atr = v * c, stop = fill - VK.stopK * atr;
+            const want = Math.min(VK.vol / VK.top / v, VK.cap) * mult * riskMul('dv') * eq, qty = Math.floor(Math.min(want, bpow(eq)) / fill);
+            if (qty < 1 || qty * fill < FIXED.minValue * eq) { sig.why = '현금 부족'; continue; }
+            const feeIn = catFee(qty);
+            cash -= qty * fill + feeIn;
+            const why = `이격 분해 ${j + 1}위(${lst.length}종목 중): 지수 영향을 뺀 200일 이격도가 조용한 날 ${pctS(r.q)}, 시장 거래량이 터진 날 ${pctS(r.z)} · 200일선 대비 ${pctS(r.dis)}`;
+            positions.push({ id: ++idSeq, i: r.i, pb: 'dv', t0: t, et: (D.times && D.times[t]) || null, fill, qty, stop, stop0: stop, R1: fill - stop, atr, maxC: c, mfeR: 0, miss: 0, feeIn, why, ctx: ctxAt(t), f: jFeat(r.i, t) });
+            sig.taken = true; sig.qty = qty; sig.stop = round(stop, 2);
+            held.add(r.i); any.add(r.i);
+          }
+        }
+      }
       // the anomaly baskets (hi, lv: rebalanced like momentum; rv: bought daily, sold after its holding days)
       for (const k of ['hi', 'lv', 'rv']) {
         const on = can(k) && !(only !== k && !allow), mine = positions.some((p) => p.pb === k);   // buys: tested alone, or traded once verified
@@ -1760,7 +1851,7 @@
     return { date: m.date, mood, headline, items, signals, gate: { ok: gate, level: lvl } };
   }
 
-  const api = { VERSION, METHODS, MIN_SWING, DEFAULTS, BOUNDS, LABELS, UNITS, FIXED, PB_NAME, TEAMS, TEAM_OF, teamsOf, prepare, simulate, runAll, regimeText, regimeOk, lastFinalIdx, advanceBook, marketView, macroAt, macroView };
+  const api = { VERSION, METHODS, MIN_SWING, DEFAULTS, BOUNDS, LABELS, UNITS, FIXED, PB_NAME, TEAMS, TEAM_OF, teamsOf, prepare, simulate, runAll, regimeText, regimeOk, lastFinalIdx, advanceBook, marketView, macroAt, macroView, dvAux, dvRank };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.PaperEngine = api;
 })(typeof self !== 'undefined' ? self : this);
