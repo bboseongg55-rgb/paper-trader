@@ -1,0 +1,136 @@
+/* ── 차트 화면과 새 옷 (owner 2026-12-21 "트레이딩뷰 느낌에 buy, sell 뜨게"): the price chart is the first screen and the
+   largest thing on it; everything else is a thin-ruled panel around it. One accent, a clear blue, for what is chosen;
+   green and red (or the Korean red and blue, with the 색 button) belong to prices and to BUY and SELL only. */
+:root, :root[data-theme="dark"], :root[data-theme="light"] {
+  --page: #0a0d13; --bg: #0f131b; --band: #0a0d13; --raise: #1a202c; --line: #232a38; --grid: #171d28;
+  --ink: #e6e9ef; --sub: #b3bac7; --muted: #848d9e; --tag: #39435a;
+  --accent: #4b87ff; --gold: var(--accent); --gold-ink: #fff; --gold-soft: rgba(75, 135, 255, 0.16);
+  --up: #1fb98a; --down: #f04a5e; --up-soft: rgba(31, 185, 138, 0.14); --down-soft: rgba(240, 74, 94, 0.14);
+  --buy: #0a7f5b; --sell: #d63349; --up-tag: #0a7f5b; --down-tag: #d63349;
+  --ma1: #f0b43c; --ma2: #57a8ff; --ma3: #b98af5;
+  --board: #0a0d13; --board-line: #1a202c;
+  --rail: 0px;
+}
+:root[data-updown="kr"] { --up: #f04a5e; --down: #4a8cf5; --up-soft: rgba(240, 74, 94, 0.14); --down-soft: rgba(74, 140, 245, 0.14); --buy: #d63349; --sell: #2c6fd8; --up-tag: #d63349; --down-tag: #2c6fd8; }
+[hidden] { display: none !important; }
+
+/* BUY and SELL, everywhere the same */
+.sg, .side.buy, .side.sell { display: inline-grid; place-items: center; min-width: 46px; height: 24px; padding: 0 7px; border-radius: 4px; border: 0; box-shadow: none; font-size: 12px; font-weight: 700; letter-spacing: 0.02em; color: #fff; }
+.sg.buy, .side.buy { background: var(--buy); color: #fff; }
+.sg.sell, .side.sell { background: var(--sell); color: #fff; }
+.sg.hollow { background: none; box-shadow: inset 0 0 0 1px currentColor; }
+.sg.hollow.buy { color: var(--up); } .sg.hollow.sell { color: var(--down); }
+.side { width: auto; min-width: 46px; height: 24px; }
+
+/* the frame */
+.top { border-bottom: 1px solid var(--line); }
+.band { height: 1px; margin: 22px 0 8px; background: var(--line); }
+details.fold { border-top: 1px solid var(--line); }
+.tabbar { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.tabbar a { font-size: 12px; }
+.chart .cgrid { stroke: var(--grid); stroke-width: 1; }
+.chart .cval { font-size: 12px; font-weight: 500; fill: var(--muted); font-variant-numeric: tabular-nums; }
+.chart .cval.now { fill: #fff; font-weight: 700; }
+.more a { color: var(--accent); font-weight: 600; }
+
+/* ── the chart screen */
+body.on-chart .top { display: none; }
+#v-chart { background: var(--bg); }
+#v-chart button { font-family: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+.chead { display: flex; align-items: center; gap: 10px; padding: calc(8px + env(safe-area-inset-top)) 14px 8px; }
+.cback { flex: none; display: grid; place-items: center; width: 40px; height: 44px; margin-left: -12px; color: var(--sub); }
+.chead svg, .chome svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.cname { flex: 1; min-width: 0; min-height: 44px; padding: 0; text-align: left; display: grid; align-content: center; }
+#v-chart .cname b { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; }
+.cname b::after { content: ""; display: inline-block; width: 7px; height: 7px; margin: 0 0 4px 9px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); }
+#v-chart .cname span { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cpx { flex: none; text-align: right; display: grid; }
+.cpx b { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; }
+.cpx span { font-size: 14px; font-weight: 600; color: var(--muted); }
+.cpx .up { color: var(--up); } .cpx .down { color: var(--down); }
+.cbar { display: flex; align-items: stretch; gap: 0; border-block: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
+.cbar::-webkit-scrollbar { display: none; }
+.ivs, .opts { display: flex; flex: none; padding: 0 5px; }
+.ivs { border-right: 1px solid var(--line); }
+#v-chart .cbar button { min-height: 42px; min-width: 30px; padding: 0 7px; font-size: 14px; letter-spacing: -0.02em; font-weight: 500; color: var(--sub); white-space: nowrap; }
+#v-chart .cbar button[aria-pressed="true"] { color: var(--accent); font-weight: 700; }
+#v-chart .cbar button:disabled { color: var(--muted); opacity: 0.45; cursor: default; }
+.cwrap { position: relative; height: clamp(300px, calc(100svh - 372px), 640px); }
+#cBox { position: absolute; inset: 0; }
+.cleg { position: absolute; z-index: 3; left: 12px; top: 8px; right: 66px; pointer-events: none; font-size: 12px; line-height: 1.5; letter-spacing: -0.03em; color: var(--muted); }
+.cleg div { display: flex; flex-wrap: wrap; gap: 0 7px; }
+.cleg b { font-weight: 600; color: var(--sub); }
+.cleg b.up { color: var(--up); } .cleg b.down { color: var(--down); }
+.cmsg { position: absolute; inset: 0; z-index: 4; margin: 0; display: grid; place-items: center; font-size: 15px; color: var(--muted); background: var(--bg); }
+#v-chart .chome { position: absolute; z-index: 3; right: 74px; bottom: 36px; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 6px; background: var(--raise); color: var(--sub); opacity: 0.85; }
+
+.cpos { border-top: 1px solid var(--line); padding: 12px 14px; }
+.ps { display: flex; align-items: center; gap: 12px; }
+.ps-n { flex: 1; min-width: 0; display: grid; }
+.ps-n b { font-size: 16px; font-weight: 700; }
+.ps-n span, .ps-p span { font-size: 13px; color: var(--muted); }
+.ps-p { text-align: right; display: grid; font-variant-numeric: tabular-nums; }
+.ps-p b { font-size: 17px; font-weight: 700; }
+.ps-p .up, .tc .up { color: var(--up); } .ps-p .down, .tc .down { color: var(--down); }
+.pk { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+.pk div { display: grid; }
+.pk span { font-size: 13px; color: var(--muted); }
+.pk b { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.pk small { font-size: 12px; font-weight: 500; color: var(--muted); }
+.cpos.card { position: relative; background: var(--raise); padding-right: 14px; }
+.tc + .tc { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.tc-h { display: flex; align-items: center; gap: 10px; font-variant-numeric: tabular-nums; }
+.tc-h b { font-size: 17px; font-weight: 700; } .tc-h span:not(.sg) { font-size: 14px; color: var(--sub); }
+.tc-h .r { margin-left: auto; font-size: 16px; text-align: right; } .tc-h small { font-size: 13px; }
+.tc p { margin: 6px 0 0; font-size: 14px; line-height: 1.55; color: var(--sub); word-break: keep-all; overflow-wrap: anywhere; }
+.tc .tc-w { color: var(--muted); font-size: 13px; }
+#v-chart .tc-x { display: block; min-height: 36px; margin: 6px 0 -6px; padding: 0; font-size: 14px; font-weight: 600; color: var(--accent); }
+
+.ctabs { display: flex; border-block: 1px solid var(--line); padding: 0 8px; scroll-margin-top: 0; }
+#v-chart .ctabs button { min-height: 46px; padding: 0 14px; font-size: 15px; font-weight: 600; color: var(--muted); position: relative; }
+#v-chart .ctabs button[aria-selected="true"] { color: var(--ink); }
+.ctabs button[aria-selected="true"]::after { content: ""; position: absolute; left: 14px; right: 14px; bottom: -1px; height: 2px; background: var(--accent); }
+#v-chart h3 { margin: 0; padding: 16px 14px 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
+#v-chart h3 span { font-weight: 500; }
+#v-chart .sy, #v-chart .tr { display: grid; grid-template-columns: 50px minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; min-height: 58px; padding: 8px 14px; text-align: left; border-bottom: 1px solid var(--grid); }
+#v-chart .sy[aria-pressed="true"], #v-chart .tr[aria-pressed="true"] { background: var(--raise); }
+.sy-n, .tr-n { display: grid; min-width: 0; }
+.sy-n b, .tr-n b { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.sy-n span, .tr-n span { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sy-p, .tr-p { display: grid; justify-items: end; font-variant-numeric: tabular-nums; }
+.sy-p b, .tr-p b { font-size: 15px; font-weight: 600; }
+.sy-p span { display: flex; gap: 8px; } .sy-p i { font-style: normal; font-size: 13px; font-weight: 500; }
+.tr-p span { font-size: 13px; color: var(--muted); }
+.sy-p .up, .tr-p .up { color: var(--up); } .sy-p .down, .tr-p .down { color: var(--down); }
+#cInfo { padding-bottom: 20px; }
+#cInfo .ainfo { padding: 4px 14px 0; } #cInfo .awhy, #cInfo .lnote { padding: 0 14px; margin-left: 0; margin-right: 0; } #cInfo .news { padding: 0 14px; }
+
+/* a new fill */
+#toasts { position: fixed; z-index: 30; left: 12px; right: 12px; top: calc(10px + env(safe-area-inset-top)); display: grid; gap: 8px; justify-items: center; pointer-events: none; }
+.toast { pointer-events: auto; display: flex; align-items: center; gap: 10px; max-width: 420px; padding: 10px 14px; border-radius: 8px; background: var(--raise); border: 1px solid var(--line); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); color: var(--ink); text-decoration: none; font-size: 15px; animation: toast 260ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.toast.buy { border-left: 3px solid var(--buy); } .toast.sell { border-left: 3px solid var(--sell); }
+.toast span:not(.sg) { color: var(--sub); font-size: 14px; } .toast .up { color: var(--up); } .toast .down { color: var(--down); }
+@keyframes toast { from { opacity: 0; transform: translateY(-12px); } }
+@media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
+
+/* a wide screen: the tabs stand at the left, the chart fills the middle, the symbols sit at the right */
+@media (min-width: 1024px) {
+  :root { --rail: 72px; }
+  body { padding-left: var(--rail); padding-bottom: 0; }
+  .tabbar { top: 0; right: auto; width: var(--rail); max-width: none; margin: 0; grid-template-columns: 1fr; align-content: start; gap: 4px; padding: 10px 6px; border: 0; border-right: 1px solid var(--line); }
+  .tabbar a { padding: 9px 0; }
+  body.on-chart .wrap { max-width: none; }
+  .board ul { max-width: none; }
+  #v-chart.on { display: grid; grid-template-columns: minmax(0, 1fr) 340px; align-items: stretch; }
+  .cmain { min-width: 0; border-right: 1px solid var(--line); }
+  .cwrap { height: clamp(380px, calc(100vh - 400px), 900px); }
+  .cside { max-height: calc(100vh - 55px); overflow-y: auto; position: sticky; top: 0; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+  .cname b::after { display: none; }
+  .cname { cursor: default; }
+  #v-chart .cname { cursor: default; pointer-events: none; }
+  .ctabs button[data-t="syms"] { display: none; }
+  .pk { max-width: 560px; }
+  #v-chart .cbar button { min-height: 42px; padding: 0 12px; }
+  #toasts { left: auto; right: 20px; justify-items: end; }
+}
+@media (hover: hover) and (pointer: fine) { #v-chart .sy:hover, #v-chart .tr:hover, #v-chart .cbar button:hover:not(:disabled) { background: var(--raise); } }

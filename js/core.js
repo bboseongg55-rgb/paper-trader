@@ -19,8 +19,8 @@ const PB_LONG = { rt: '저항선 돌파 뒤 눌림목', lt: '장기(2년) 저항
 // the stock book's hedge: the inverse S&P 500 or US Treasuries (kind), chosen each evening (engine.js hedge team)
 const HEDGE = { inv: { sym: 'SH', name: 'S&P 500 인버스(SH)', does: 'S&amp;P 500이 내리면 이익' }, bond: { sym: 'IEF', name: '미국 10년 국채', does: '국채값이 오르면 이익(주식과 반대로 움직일 때)' } };
 const hedgeOf = (h) => HEDGE[(h && h.kind) || 'inv'] || HEDGE.inv;
-const VIEWS = ['account', 'fills', 'profit', 'team'];
-const TITLES = { account: '통합계좌', fills: '체결내역', profit: '수익', team: 'AI 운용' };
+const VIEWS = ['chart', 'account', 'fills', 'profit', 'team'];
+const TITLES = { chart: '차트', account: '통합계좌', fills: '체결내역', profit: '수익', team: 'AI 운용' };
 // NYSE full holidays and 1 PM early closes for any year, from the exchange's standing rules (unscheduled closures,
 // such as a national day of mourning, are not known in advance)
 function nyseCal(y) {
@@ -62,25 +62,28 @@ function setLive() {
 }
 
 // ── tabs
-const viewKey = () => { const h = (location.hash || '#account').slice(1); return h.startsWith('a/') ? 'asset' : VIEWS.includes(h) ? h : 'account'; };
+const viewKey = () => { const h = (location.hash || '#chart').slice(1); return h.startsWith('a/') ? 'chart' : VIEWS.includes(h) ? h : 'chart'; };
 function showView() {
   const v = viewKey();
-  document.querySelectorAll('.tabbar a').forEach((a) => a.setAttribute('aria-current', a.dataset.v === (v === 'asset' ? 'account' : v) ? 'page' : 'false'));
+  document.querySelectorAll('.tabbar a').forEach((a) => a.setAttribute('aria-current', a.dataset.v === v ? 'page' : 'false'));
   document.querySelectorAll('section.view').forEach((s) => s.classList.toggle('on', s.id === 'v-' + v));
-  $('title').textContent = v === 'asset' ? (((S && assetOf(curAssetId())) || {}).short || ((S && assetOf(curAssetId())) || { title: '자산' }).title) : TITLES[v];
+  $('title').textContent = TITLES[v];
+  document.body.classList.toggle('on-chart', v === 'chart');   // the chart has its own head and the full width
   if (v === 'account') drawChart();
-  if (v === 'asset') renderAsset();
+  if (v === 'chart') renderChart();
   setLive();
 }
-// a holding's page opened from the list goes back to the same place in the list
+// a chart opened from a list goes back to the same place in that list
 let lastV = null, aBack = false;
 const scrollAt = {};
 window.addEventListener('hashchange', () => {
-  const prev = lastV || 'account', v = viewKey();
+  const prev = lastV || 'chart', v = viewKey();
   scrollAt[prev] = window.scrollY;
-  aBack = v === 'asset' ? (prev !== 'asset' ? true : aBack) : false;
+  aBack = v === 'chart' && (location.hash || '').startsWith('#a/') ? (prev !== 'chart' ? true : aBack) : false;
+  renderChart.done = null;   // the same trade opened again is shown again
+  if (v === 'profit' && S && S.account) renderProfit();                  // drawn at the prices of now, like the account's total
   showView();
-  window.scrollTo(0, prev === 'asset' && v !== 'asset' && scrollAt[v] != null ? scrollAt[v] : 0);
+  window.scrollTo(0, prev === 'chart' && v !== 'chart' && scrollAt[v] != null ? scrollAt[v] : 0);
   lastV = v;
 });
 
@@ -281,6 +284,9 @@ function hBars(pts) {
   }
   return out;
 }
+// round steps for the value axis, and its labels with enough digits to tell two lines apart: $998.4K
+const niceStep = (v) => { const p = Math.pow(10, Math.floor(Math.log10(v || 1))), m = v / p; return (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * p; };
+const axisUsd = (v, step) => { const d = step < 100 ? 2 : step < 1000 ? 1 : 0; return Math.abs(v) >= 1e4 ? `$${(v / 1e3).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d })}K` : usd(v, 0); };
 function drawChart() {
   const el = document.querySelector('#v-account .chart');
   if (!el || !S || !S.account) return;
@@ -302,7 +308,7 @@ function drawChart() {
   const minSpan = Math.abs((hi + lo) / 2) * 0.01;
   if (hi - lo < minSpan) { const mid = (hi + lo) / 2; lo = mid - minSpan / 2; hi = mid + minSpan / 2; }
   const padV = (hi - lo) * 0.12 || Math.max(1, hi * 0.0005); lo -= padV; hi += padV;
-  const L = 20, R = 20, T = 26, B = 30;
+  const L = 12, R = 74, T = 26, B = 30;   // the value axis on the right, like the price chart
   const x = (i) => L + (i / (pts.length - 1)) * (W - L - R);
   const y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
   const col = end >= sr.base ? 'var(--up)' : 'var(--down)';
@@ -313,14 +319,20 @@ function drawChart() {
     + `<text x="${L}" y="${H - 6}" class="cax">${esc(shortLabel(pts[0].label))}</text><text x="${W - R}" y="${H - 6}" text-anchor="end" class="cax">${esc(shortLabel(pts[pts.length - 1].label))}</text>`;
   const d = pts.map((p, i) => (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(p.v).toFixed(1)).join('');
   const yb = y(sr.base).toFixed(1);
-  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" aria-hidden="true" focusable="false">
+  const step = niceStep((hi - lo) / 4), xa = W - R + 12, grid = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) {
+    const gy = y(v).toFixed(1);
+    grid.push(`<line x1="0" x2="${W - R + 6}" y1="${gy}" y2="${gy}" class="cgrid"/>` + (Math.abs(y(v) - y(end)) > 18 ? `<text x="${xa}" y="${(y(v) + 4).toFixed(1)}" class="cval">${axisUsd(v, step)}</text>` : ''));
+  }
+  const now = `<rect x="${W - R + 6}" y="${(y(end) - 11).toFixed(1)}" width="${R - 6}" height="22" rx="3" style="fill:${end >= sr.base ? 'var(--up-tag)' : 'var(--down-tag)'}"/><text x="${xa}" y="${(y(end) + 4.5).toFixed(1)}" class="cval now">${axisUsd(end, step)}</text>`;
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" aria-hidden="true" focusable="false">${grid.join('')}
     <line x1="${L}" x2="${W - R}" y1="${yb}" y2="${yb}" stroke-width="1.2" stroke-dasharray="2 5" style="stroke:var(--muted)"/>
     ${hType === 'candle' ? (() => { const bs = hBars(pts), bw = Math.max(2, Math.min(14, ((W - L - R) / bs.length) * 0.62));
       return bs.map((b) => { const cx = x((b.i0 + b.i1) / 2), up = b.c >= b.o, c2 = up ? 'var(--up)' : 'var(--down)', y1 = y(Math.max(b.o, b.c)), y2 = y(Math.min(b.o, b.c));
         return `<line x1="${cx.toFixed(1)}" x2="${cx.toFixed(1)}" y1="${y(b.h).toFixed(1)}" y2="${y(b.l).toFixed(1)}" stroke-width="1.4" style="stroke:${c2}"/><rect x="${(cx - bw / 2).toFixed(1)}" y="${y1.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1.5, y2 - y1).toFixed(1)}" rx="1.5" style="fill:${c2}"/>`; }).join(''); })()
       : `<path d="${d}" fill="none" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" style="stroke:${col}"/>`}
     <line class="cur" x1="0" x2="0" y1="${T}" y2="${H - B}" stroke-width="1" style="stroke:var(--muted);display:none"/>
-    <circle class="dot" cx="${x(pts.length - 1).toFixed(1)}" cy="${y(end).toFixed(1)}" r="5" stroke-width="2.5" style="fill:${col};stroke:var(--bg)"/>${marks}</svg>`;
+    <circle class="dot" cx="${x(pts.length - 1).toFixed(1)}" cy="${y(end).toFixed(1)}" r="5" stroke-width="2.5" style="fill:${col};stroke:var(--bg)"/>${marks}${now}</svg>`;
   el.setAttribute('role', 'img');
   el.setAttribute('aria-label', `${sr.name} 계좌 금액 ${usd(pts[0].v)}에서 ${usd(end)}, 최고 ${usd(pts[iHi].v)}, 최저 ${usd(pts[iLo].v)}`);
   // touch or hover to read any point
