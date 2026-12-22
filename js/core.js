@@ -19,7 +19,7 @@ const PB_LONG = { rt: '저항선 돌파 뒤 눌림목', lt: '장기(2년) 저항
 // the stock book's hedge: the inverse S&P 500 or US Treasuries (kind), chosen each evening (engine.js hedge team)
 const HEDGE = { inv: { sym: 'SH', name: 'S&P 500 인버스(SH)', does: 'S&amp;P 500이 내리면 이익' }, bond: { sym: 'IEF', name: '미국 10년 국채', does: '국채값이 오르면 이익(주식과 반대로 움직일 때)' } };
 const hedgeOf = (h) => HEDGE[(h && h.kind) || 'inv'] || HEDGE.inv;
-const VIEWS = ['account', 'chart', 'fills', 'profit', 'team'];
+const VIEWS = ['chart', 'account', 'fills', 'profit', 'team'];
 const TITLES = { account: '통합계좌', chart: '차트', fills: '체결내역', profit: '수익', team: 'AI 운용' };
 // NYSE full holidays and 1 PM early closes for any year, from the exchange's standing rules (unscheduled closures,
 // such as a national day of mourning, are not known in advance)
@@ -62,26 +62,28 @@ function setLive() {
 }
 
 // ── tabs
-const viewKey = () => { const h = (location.hash || '#account').slice(1); return h.startsWith('a/') ? 'asset' : h.startsWith('t/') ? 'chart' : VIEWS.includes(h) ? h : 'account'; };
+const viewKey = () => { const h = (location.hash || '#chart').slice(1); return /^[at]\//.test(h) ? 'chart' : VIEWS.includes(h) ? h : 'chart'; };
 function showView() {
   const v = viewKey();
-  document.querySelectorAll('.tabbar a').forEach((a) => a.setAttribute('aria-current', a.dataset.v === (v === 'asset' ? 'account' : v) ? 'page' : 'false'));
+  document.querySelectorAll('.tabbar a').forEach((a) => a.setAttribute('aria-current', a.dataset.v === v ? 'page' : 'false'));
   document.querySelectorAll('section.view').forEach((s) => s.classList.toggle('on', s.id === 'v-' + v));
-  $('title').textContent = v === 'asset' ? (((S && assetOf(curAssetId())) || {}).short || ((S && assetOf(curAssetId())) || { title: '자산' }).title) : TITLES[v];
+  $('title').textContent = TITLES[v];
+  document.body.classList.toggle('on-chart', v === 'chart');   // the chart has its own head and the full width
   if (v === 'account') drawChart();
-  if (v === 'asset') renderAsset();
-  if (v === 'chart') renderChart(); else if (TV) TV.full(true);
+  if (v === 'chart') renderChart(); else fullChart(false);
   setLive();
 }
-// a holding's page opened from the list goes back to the same place in the list
+// a chart opened from a list goes back to the same place in that list
 let lastV = null, aBack = false;
 const scrollAt = {};
 window.addEventListener('hashchange', () => {
-  const prev = lastV || 'account', v = viewKey();
+  const prev = lastV || 'chart', v = viewKey();
   scrollAt[prev] = window.scrollY;
-  aBack = v === 'asset' ? (prev !== 'asset' ? true : aBack) : false;
+  aBack = v === 'chart' && /^#[at]\//.test(location.hash) ? (prev !== 'chart' ? true : aBack) : false;
+  renderChart.done = null;   // the same trade opened again is shown again
+  if (v === 'profit' && S && S.account) renderProfit();                  // drawn at the prices of now, like the account's total
   showView();
-  window.scrollTo(0, prev === 'asset' && v !== 'asset' && scrollAt[v] != null ? scrollAt[v] : 0);
+  window.scrollTo(0, prev === 'chart' && v !== 'chart' && scrollAt[v] != null ? scrollAt[v] : 0);
   lastV = v;
 });
 

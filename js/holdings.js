@@ -1,4 +1,4 @@
-// 자동매매 연습장 — holdings: each kind of asset, the holdings ring and list, one holding's own chart page.
+// 자동매매 연습장 — holdings: each kind of asset, the holdings ring and list, a held stock's earnings and news.
 // One of the page's scripts (js/core.js … js/main.js), loaded in order; they share the page's top-level names.
 'use strict';
 function coreA(p) {
@@ -222,15 +222,6 @@ function wireHold() {
   show();
 }
 
-// ── one holding's own page: price chart with the average price (평단가) as a dashed line
-const curAssetId = () => { const h = (location.hash || '').slice(1); return h.startsWith('a/') ? decodeURIComponent(h.slice(2)) : null; };
-const pxText = (x, v) => (v == null || !Number.isFinite(v) ? '—' : x.unit === '$' ? usd(v, x.dp) : x.unit === '%' ? fmt(v, x.dp) + '%' : fmt(v, x.dp));
-function aHead(x, v, scrub) {           // under the price: against the average price, and the profit or loss now
-  const parts = [];
-  if (x.entry > 0 && Number.isFinite(v)) { const r = v / x.entry - 1; parts.push(`<span class="${cls(r * 1e4)}">${esc(x.entryL)} 대비 ${pct(r)}</span>`); }
-  if (!scrub && x.pnl != null) parts.push(`<span class="${cls(x.pnl)}">손익 ${sgnUsd(x.pnl)}</span>`);
-  return parts.join(' <span class="muted">·</span> ') || '&nbsp;';
-}
 // a held stock's earnings reports and latest headlines (tools/earnings.mjs, tools/news.mjs → state.info)
 function infoHTML(x) {
   const I = S.info && S.info.s && x.id && x.id.startsWith('s:') ? S.info.s[x.id.slice(2)] : null;
@@ -240,42 +231,13 @@ function infoHTML(x) {
   if (L && L.surp != null) rows.push(['서프라이즈', `<span class="${cls(L.surp / 100)}">${L.surp >= 0 ? '+' : '−'}${fmt(Math.abs(L.surp), 1)}%</span>${L.n ? ` · 애널리스트 ${L.n}명` : ''}`]);
   if (L && L.ear != null) rows.push(['발표 앞뒤 2일 주가(S&amp;P 500 대비)', `<span class="${cls(L.ear)}">${pct(L.ear, 1)}</span>`]);
   if (N) rows.push(['다음 실적 발표', `${dLabel(N.d)}${N.time === 'pre' ? ' 장 시작 전' : N.time === 'post' ? ' 장 마감 후' : ''}${N.fc != null ? ` · 예상 EPS ${usd2(N.fc)}` : ''}`]);
-  let h = rows.length ? `<div class="band"></div><h2>실적</h2><div class="ainfo">${rows.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>` : '';
+  let h = rows.length ? `<h3>실적</h3><div class="ainfo">${rows.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>` : '';
   if ((I.news || []).length) {
     const TONE = { '1': ['호재', 'up'], '-1': ['악재', 'down'], '0': ['중립', ''] };
-    h += `<div class="band"></div><h2>최근 뉴스</h2><ul class="news">${I.news.map((n) => { const t = TONE[String(n.tone)] || TONE['0']; return `<li><a href="${esc(n.url)}" target="_blank" rel="noopener"><span class="nt">${esc(n.title)}</span><span class="nm"><span class="tag ${t[1]}">${t[0]}</span>${esc(n.pub || '')}${n.d ? ` · ${dLabel(n.d)}` : ''}</span></a></li>`; }).join('')}</ul>
+    h += `<h3>최근 뉴스</h3><ul class="news">${I.news.map((n) => { const t = TONE[String(n.tone)] || TONE['0']; return `<li><a href="${esc(n.url)}" target="_blank" rel="noopener"><span class="nt">${esc(n.title)}</span><span class="nm"><span class="tag ${t[1]}">${t[0]}</span>${esc(n.pub || '')}${n.d ? ` · ${dLabel(n.d)}` : ''}</span></a></li>`; }).join('')}</ul>
       <p class="lnote">뉴스의 호재·악재는 제목의 단어로 매긴 참고용이며 매매에는 쓰지 않습니다. 과거 뉴스 기록이 없어 백테스트로 검증할 수 없기 때문입니다. 매일 모아 두고, 충분히 쌓이면 검증합니다.</p>`;
   }
   return h;
-}
-// a dollar price with its cents a step down, like the account figure (yields and futures points stay as they are)
-const setPx = (el, x, v) => { const t = pxText(x, v), i = t.lastIndexOf('.'); el.innerHTML = /\$/.test(t) && i > 0 ? `${esc(t.slice(0, i))}<small>${esc(t.slice(i))}</small>` : esc(t); };
-function renderAsset() {
-  const el = $('v-asset'), id = curAssetId();
-  if (!S || !el) return;
-  const x = assetOf(id);
-  if (!x) { el.dataset.id = ''; el.innerHTML = '<div class="ast-bar"><a class="back" href="#account">계좌</a></div><p class="empty-row">지금은 들고 있지 않은 자산입니다. 이미 팔았거나 만기가 지났을 수 있습니다.</p>' + (chartOf(id) ? `<p class="sumline"><a href="#t/${encodeURIComponent(id)}" style="color:inherit">차트에서 매매 타점 보기</a></p>` : ''); if (aTV) { aTV.destroy(); aTV = null; } return; }
-  if (el.dataset.id !== id) {
-    el.dataset.id = id;
-    if (aTV) aTV.destroy();
-    el.innerHTML = `<div class="ast-bar"><a class="back" href="#account" id="aBackBtn">계좌</a></div>
-      <div class="hero"><div class="hero-label">${esc(x.name)}${x.tag ? `<span class="tag">${esc(x.tag)}</span>` : ''}</div><div class="hero-value num" id="aPx"></div><div class="hero-change num" id="aChg"></div></div>
-      <div id="aChart"></div><p class="asrc" id="aSrc"></p>
-      <div class="band"></div><h2>내 투자</h2><div class="ainfo" id="aInfo"></div>
-      ${x.why ? `<div class="band"></div><h2>편입 이유</h2><p class="awhy">${esc(x.why)}</p>` : ''}${infoHTML(x)}<div style="height:24px"></div>`;
-    $('aBackBtn').addEventListener('click', (e) => { if (aBack) { e.preventDefault(); history.back(); } });
-    aTV = new Terminal($('aChart'), id);
-  } else if (aTV && aTV.chart) { const tr = tradesOf(id); aTV.trades = tr; aTV.sel = null; aTV.marks(); }
-  assetLive();
-}
-function assetLive() {
-  const id = curAssetId(), x = assetOf(id);
-  if (!x || $('v-asset').dataset.id !== id) return;
-  setPx($('aPx'), x, x.px); $('aChg').innerHTML = aHead(x, x.px);
-  $('aInfo').innerHTML = x.rows.filter(Boolean).map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('');
-  $('aSrc').textContent = [x.chartName, x.note].filter(Boolean).join(' · ');
-  $('title').textContent = x.short || x.title;
-  if (aTV) aTV.live();
 }
 
 const etDate = (ms) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date(ms));

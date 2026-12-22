@@ -20,8 +20,7 @@ function tick() {
     const t = totalNow(), set = (id, d) => { const b = $(id); if (b) { b.textContent = sgnUsd(d); b.className = cls(d); } };
     set('kvDay', t - acctPrev); set('kvAll', t - S.capital);
     if (idle('#v-account')) drawChart();
-  } else if (v === 'asset') assetLive();
-  else if (v === 'chart') chartLive();
+  } else if (v === 'chart') chartLive();
 }
 function startWS() {
   if (ws || !funded() || typeof WebSocket === 'undefined') return;
@@ -112,18 +111,18 @@ function rebaseView(st) {
 async function refresh() {
   try {
     const st = await load();
-    if (newer(st, S, 'built')) { S = rebaseView(st); applyLive(); render(); } else setLive();
+    if (newer(st, S, 'built')) { S = rebaseView(st); applyLive(); render(); newFills(); } else setLive();
   } catch (e) { /* keep the last good state */ }
 }
 async function refreshCrypto() {
   const v = await loadCrypto();
-  if (v && newer(v, CV, 'at')) { CV = v; if (S) { applyLive(); renderAccount(); renderFills(); renderProfit(); renderTeam(); showView(); } coinBasis(); }
+  if (v && newer(v, CV, 'at')) { CV = v; if (S) { applyLive(); renderAccount(); renderFills(); renderProfit(); renderTeam(); showView(); newFills(); } coinBasis(); }
   startWS();
 }
 async function main() {
   showView();
   loadMarkets().then(takeMK);
-  try { const [st, cv, rd] = await Promise.all([load(), loadCrypto(), loadRD()]); CV = cv; RD = rd; S = rebaseView(st); lastV = viewKey(); render(); startWS(); coinBasis(); livePoll(); }
+  try { const [st, cv, rd] = await Promise.all([load(), loadCrypto(), loadRD()]); CV = cv; RD = rd; S = rebaseView(st); lastV = viewKey(); render(); newFills(); startWS(); coinBasis(); livePoll(); }
   catch (err) { $('loading').textContent = '불러오지 못했습니다: ' + (err.message || err) + ' 잠시 뒤 새로 고침해 주세요.'; }
   setInterval(livePoll, 1000);        // from the start: it waits until an account is loaded
   setInterval(() => { if (document.visibilityState === 'visible') refreshRD(); }, 600000);

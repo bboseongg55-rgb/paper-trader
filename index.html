@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b0e12">
+<meta name="theme-color" content="#0a0d13">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="연습장">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
@@ -19,7 +19,7 @@
 <div class="board" id="board"><ul id="boardList" aria-label="시장 지수"></ul></div>
 <div class="wrap">
   <header class="top">
-    <h1 id="title">계좌</h1>
+    <h1 id="title">차트</h1>
     <div class="tr"><span class="live" id="live"><i></i><span>불러오는 중</span></span><button type="button" class="udbtn" id="udbtn" aria-label="상승·하락 색 바꾸기"><i style="background:var(--up)"></i><i style="background:var(--down)"></i>색</button></div>
   </header>
   <script>
@@ -33,7 +33,7 @@
       if (kr) document.documentElement.setAttribute('data-updown', 'kr'); else document.documentElement.removeAttribute('data-updown');
       try { localStorage.setItem(k, kr ? 'kr' : 'ex'); } catch (e) {}
       this.title = kr ? '빨강이 상승' : '초록이 상승';
-      window.dispatchEvent(new Event('resize'));   // charts redraw with the new colours
+      window.dispatchEvent(new Event('resize')); window.dispatchEvent(new Event('updown'));   // charts redraw with the new colours
     });
   })();
   </script>
@@ -42,17 +42,17 @@
       <div class="sk" style="width:38%;height:18px"></div><div class="sk" style="width:72%;height:44px;margin-top:10px"></div><div class="sk" style="width:46%;height:20px;margin-top:10px"></div>
       <div class="sk" style="height:190px;margin-top:22px;border-radius:12px"></div>
       <div class="sk" style="height:56px;margin-top:22px"></div><div class="sk" style="height:56px;margin-top:10px"></div><div class="sk" style="height:56px;margin-top:10px"></div></div>
-    <section class="view" id="v-account" aria-label="계좌"></section>
     <section class="view" id="v-chart" aria-label="차트"></section>
+    <section class="view" id="v-account" aria-label="계좌"></section>
     <section class="view" id="v-fills" aria-label="체결내역"></section>
     <section class="view" id="v-profit" aria-label="수익"></section>
     <section class="view" id="v-team" aria-label="AI 운용"></section>
-    <section class="view" id="v-asset" aria-label="자산 차트"></section>
   </main>
 </div>
+<div id="toasts" aria-live="polite"></div>
 <nav class="tabbar" aria-label="화면">
+  <a href="#chart" data-v="chart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5v17M17 3.5v17"/><rect x="4.5" y="7.5" width="5" height="8" rx="1"/><rect x="14.5" y="9.5" width="5" height="7" rx="1"/></svg><span>차트</span></a>
   <a href="#account" data-v="account"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5h14a3 3 0 0 1 3 3v6.5a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3v-9.5z"/><path d="M3.5 7.5 15 4.5v3"/><circle cx="16.2" cy="13.8" r="1.1"/></svg><span>계좌</span></a>
-  <a href="#chart" data-v="chart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5v17M17 3.5v17"/><rect x="4.5" y="7" width="5" height="8" rx="1"/><rect x="14.5" y="10" width="5" height="7" rx="1"/></svg><span>차트</span></a>
   <a href="#fills" data-v="fills"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h12v17l-3-2-3 2-3-2-3 2v-17z"/><path d="M9 8.5h6M9 12.5h6"/></svg><span>체결내역</span></a>
   <a href="#profit" data-v="profit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 17.5 9 12l4 4 7.5-7.5"/><path d="M15 8.5h5.5V14"/></svg><span>수익</span></a>
   <a href="#team" data-v="team"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.5" r="3"/><path d="M3.5 19.5c0-3.1 2.4-5.3 5.5-5.3s5.5 2.2 5.5 5.3"/><circle cx="17" cy="9.5" r="2.4"/><path d="M15.8 14.3c2.5.3 4.4 2.2 4.4 5"/></svg><span>AI</span></a>
@@ -63,9 +63,10 @@
 <script src="js/live.js"></script>
 <script src="js/holdings.js"></script>
 <script src="js/fills.js"></script>
-<script src="js/chart.js"></script>
 <script src="js/profit.js"></script>
 <script src="js/team.js"></script>
+<script src="js/hero.js"></script>
+<script src="js/chart.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>
