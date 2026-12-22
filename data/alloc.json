@@ -488,8 +488,9 @@
    "from": "crypto",
    "to": "core",
    "amount": 94896,
-   "stockDone": false,
-   "why": "이격 분해 매매법 하나로만 매매"
+   "stockDone": true,
+   "why": "이격 분해 매매법 하나로만 매매",
+   "doneAt": "2026-12-22T14:35:53.046Z"
   }
  ],
  "history": [
@@ -768,6 +769,6 @@
  "day": {
   "date": "2026-12-22",
   "start": 1003073.88,
-  "last": 1004060.87
+  "last": 1004749.45
  }
 }

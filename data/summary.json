@@ -1,24 +1,25 @@
 {
- "built": "2026-12-22T13:43:39.548Z",
+ "built": "2026-12-22T14:35:54.584Z",
  "asOf": {
-  "date": "2026-12-21",
-  "time": "16:37",
-  "prov": false
+  "date": "2026-12-22",
+  "time": "09:35",
+  "prov": true
  },
  "regime": "하락 추세 (200일선 아래)",
  "account": {
   "equity": {
-   "date": "2026-12-21",
-   "eq": 545736.27,
-   "cash": 1.61,
+   "date": "2026-12-22",
+   "eq": 1004746.84,
+   "cash": 458373.13,
    "hedge": 0,
    "n": 9,
-   "dd": 0.0411,
-   "bench": 562090.53,
-   "time": "16:37"
+   "dd": 0.0221,
+   "bench": 558634.24,
+   "time": "09:35",
+   "prov": true
   },
-  "ret": -0.012859854545454463,
-  "bench": 0.021982781818181918,
+  "ret": -0.011607909090909252,
+  "bench": 0.01569861818181817,
   "trades": 23,
   "fees": 22.22,
   "open": [
@@ -26,73 +27,73 @@
     "sym": "MPC",
     "qty": 119,
     "entry": 360.46,
-    "price": 362.5,
+    "price": 363.61,
     "stop": 326.04,
-    "pnl": 242.75
+    "pnl": 374.84
    },
    {
     "sym": "PSX",
     "qty": 230,
     "entry": 242.87,
-    "price": 248.6,
+    "price": 250.08,
     "stop": 224.99,
-    "pnl": 1317.3
+    "pnl": 1657.7
    },
    {
     "sym": "RVMD",
     "qty": 177,
     "entry": 174.77,
-    "price": 174.1,
+    "price": 172.88,
     "stop": 151.52,
-    "pnl": -119.4
+    "pnl": -335.34
    },
    {
     "sym": "PTC",
     "qty": 408,
     "entry": 196.61,
-    "price": 196.57,
+    "price": 196.75,
     "stop": 196.2,
-    "pnl": -14.86
+    "pnl": 58.58
    },
    {
     "sym": "GMAB",
     "qty": 1119,
     "entry": 52.91,
-    "price": 52.48,
+    "price": 52.58,
     "stop": 49.35,
-    "pnl": -484.37
+    "pnl": -372.47
    },
    {
     "sym": "OKTA",
     "qty": 309,
     "entry": 207.18,
-    "price": 224.23,
+    "price": 220,
     "stop": 194.45,
-    "pnl": 5269.39
+    "pnl": 3962.32
    },
    {
     "sym": "A",
     "qty": 430,
     "entry": 183.75,
-    "price": 186.86,
+    "price": 185.72,
     "stop": 178.19,
-    "pnl": 1335.76
+    "pnl": 845.56
    },
    {
     "sym": "FOXA",
     "qty": 1181,
     "entry": 68.43,
-    "price": 71.76,
+    "price": 72.79,
     "stop": 69.19,
-    "pnl": 3934.67
+    "pnl": 5151.1
    },
    {
     "sym": "TAK",
     "qty": 1945,
     "entry": 20.99,
-    "price": 21.23,
+    "price": 21.63,
     "stop": 20.18,
-    "pnl": 464.91
+    "pnl": 1242.91
    }
   ],
   "lastTrades": [
@@ -140,68 +141,7 @@
    }
   ]
  },
- "signals": [
-  {
-   "sym": "HMC",
-   "pb": "rt",
-   "taken": false,
-   "why": "현금 부족"
-  },
-  {
-   "sym": "ABNB",
-   "pb": "rt",
-   "taken": false,
-   "why": "머리 위 다음 저항선(190.4)이 1.5R 안쪽이라 쉼"
-  },
-  {
-   "sym": "TM",
-   "pb": "rt",
-   "taken": false,
-   "why": "현금 부족"
-  },
-  {
-   "sym": "LMT",
-   "pb": "rt",
-   "taken": false,
-   "why": "현금 부족"
-  },
-  {
-   "sym": "GM",
-   "pb": "lt",
-   "taken": false,
-   "why": "현금 부족"
-  },
-  {
-   "sym": "IR",
-   "pb": "rt",
-   "taken": false,
-   "why": "머리 위 다음 저항선(86.69)이 1.5R 안쪽이라 쉼"
-  },
-  {
-   "sym": "TDY",
-   "pb": "lt",
-   "taken": false,
-   "why": "머리 위 다음 저항선(683.61)이 1.5R 안쪽이라 쉼"
-  },
-  {
-   "sym": "GFI",
-   "pb": "rt",
-   "taken": false,
-   "why": "머리 위 다음 저항선(37.21)이 1.5R 안쪽이라 쉼"
-  },
-  {
-   "sym": "GD",
-   "pb": "rt",
-   "taken": false,
-   "why": "현금 부족"
-  },
-  {
-   "sym": "AVGO",
-   "pb": "lt",
-   "taken": false,
-   "why": "머리 위 다음 저항선(406.94)이 1.5R 안쪽이라 쉼"
-  }
- ],
+ "signals": [],
  "book": "2026-12-21",
  "evolution": {
   "gen": 0,
