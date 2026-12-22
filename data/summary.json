@@ -1,136 +1,183 @@
 {
- "built": "2026-12-22T20:45:26.520Z",
+ "built": "2026-12-22T20:50:55.515Z",
  "asOf": {
   "date": "2026-12-22",
-  "time": "15:45",
-  "prov": true
+  "time": "15:50",
+  "prov": false
  },
  "regime": "하락 추세 (200일선 아래)",
  "account": {
   "equity": {
    "date": "2026-12-22",
-   "eq": 1006910.18,
-   "cash": 458373.21,
+   "eq": 1005964.47,
+   "cash": 377088.76,
    "hedge": 0,
-   "n": 9,
-   "dd": 0.02,
-   "bench": 559207.87,
-   "time": "15:45",
-   "prov": true
+   "n": 15,
+   "dd": 0.0209,
+   "bench": 559344.77,
+   "time": "15:50"
   },
-  "ret": -0.007674563636363652,
-  "bench": 0.01674158181818175,
-  "trades": 23,
-  "fees": 22.22,
+  "ret": -0.009394036363636338,
+  "bench": 0.016990490909090994,
+  "trades": 32,
+  "fees": 33.56,
   "open": [
    {
-    "sym": "MPC",
-    "qty": 119,
-    "entry": 360.46,
-    "price": 365.93,
-    "stop": 326.04,
-    "pnl": 650.92
+    "sym": "NUE",
+    "qty": 141,
+    "entry": 269.58,
+    "price": 269.31,
+    "stop": 228.31,
+    "pnl": -37.97
+   },
+   {
+    "sym": "ESLT",
+    "qty": 78,
+    "entry": 849.68,
+    "price": 848.83,
+    "stop": 775.59,
+    "pnl": -66.21
+   },
+   {
+    "sym": "P",
+    "qty": 146,
+    "entry": 135.77,
+    "price": 135.63,
+    "stop": 95.86,
+    "pnl": -19.8
+   },
+   {
+    "sym": "GH",
+    "qty": 201,
+    "entry": 174.93,
+    "price": 174.76,
+    "stop": 146.02,
+    "pnl": -35.13
+   },
+   {
+    "sym": "RS",
+    "qty": 149,
+    "entry": 407.09,
+    "price": 406.68,
+    "stop": 368.06,
+    "pnl": -60.6
+   },
+   {
+    "sym": "ILMN",
+    "qty": 136,
+    "entry": 231.96,
+    "price": 231.73,
+    "stop": 189.23,
+    "pnl": -31.52
    },
    {
     "sym": "PSX",
-    "qty": 230,
-    "entry": 242.87,
-    "price": 251.37,
-    "stop": 224.99,
-    "pnl": 1954.4
+    "qty": 220,
+    "entry": 252.16,
+    "price": 251.91,
+    "stop": 225.73,
+    "pnl": -55.42
    },
    {
-    "sym": "RVMD",
-    "qty": 177,
-    "entry": 174.77,
-    "price": 175.24,
-    "stop": 151.52,
-    "pnl": 82.38
+    "sym": "LNG",
+    "qty": 180,
+    "entry": 312.26,
+    "price": 311.95,
+    "stop": 279.89,
+    "pnl": -56.15
    },
    {
-    "sym": "PTC",
-    "qty": 408,
-    "entry": 196.61,
-    "price": 196.7,
-    "stop": 196.2,
-    "pnl": 38.18
+    "sym": "EXPD",
+    "qty": 380,
+    "entry": 200.61,
+    "price": 200.41,
+    "stop": 185.27,
+    "pnl": -76.16
    },
    {
-    "sym": "GMAB",
-    "qty": 1119,
-    "entry": 52.91,
-    "price": 52.49,
-    "stop": 49.35,
-    "pnl": -473.18
+    "sym": "HPE",
+    "qty": 350,
+    "entry": 48.45,
+    "price": 48.4,
+    "stop": 31.82,
+    "pnl": -16.94
    },
    {
-    "sym": "OKTA",
-    "qty": 309,
-    "entry": 207.18,
-    "price": 225.19,
-    "stop": 194.45,
-    "pnl": 5566.03
+    "sym": "NTAP",
+    "qty": 130,
+    "entry": 200.15,
+    "price": 199.95,
+    "stop": 155.39,
+    "pnl": -25.99
    },
    {
-    "sym": "A",
-    "qty": 430,
-    "entry": 183.75,
-    "price": 184.19,
-    "stop": 178.19,
-    "pnl": 187.66
+    "sym": "DELL",
+    "qty": 49,
+    "entry": 346.81,
+    "price": 346.46,
+    "stop": 229.51,
+    "pnl": -16.98
    },
    {
-    "sym": "FOXA",
-    "qty": 1181,
-    "entry": 68.43,
-    "price": 73.2,
-    "stop": 69.19,
-    "pnl": 5635.31
+    "sym": "WMB",
+    "qty": 694,
+    "entry": 73.74,
+    "price": 73.67,
+    "stop": 65.34,
+    "pnl": -51.13
    },
    {
-    "sym": "TAK",
-    "qty": 1945,
-    "entry": 20.99,
-    "price": 21.56,
-    "stop": 20.18,
-    "pnl": 1106.76
+    "sym": "SHEL",
+    "qty": 539,
+    "entry": 97.71,
+    "price": 97.61,
+    "stop": 86.89,
+    "pnl": -52.61
+   },
+   {
+    "sym": "ARGX",
+    "qty": 23,
+    "entry": 1143.71,
+    "price": 1142.57,
+    "stop": 892.37,
+    "pnl": -26.28
    }
   ],
   "lastTrades": [
    {
-    "sym": "GPN",
-    "exit": "2026-12-18",
-    "R": -0.47,
-    "pnl": -1846.26,
-    "reason": "반등 청산"
+    "sym": "GMAB",
+    "exit": "2026-12-22",
+    "R": -0.16,
+    "pnl": -644.91,
+    "reason": "매매법 교체로 정리"
    },
    {
-    "sym": "U",
-    "exit": "2026-12-18",
-    "R": 0.47,
-    "pnl": 216.73,
-    "reason": "반등 청산"
+    "sym": "OKTA",
+    "exit": "2026-12-22",
+    "R": 1.4,
+    "pnl": 5491.92,
+    "reason": "매매법 교체로 정리"
    },
    {
-    "sym": "INSM",
-    "exit": "2026-12-18",
-    "R": -0.01,
-    "pnl": -22.77,
-    "reason": "반등 청산"
+    "sym": "A",
+    "exit": "2026-12-22",
+    "R": 0.08,
+    "pnl": 184.15,
+    "reason": "매매법 교체로 정리"
    },
    {
-    "sym": "ACN",
-    "exit": "2026-12-18",
-    "R": 0.28,
-    "pnl": 132.65,
-    "reason": "반등 청산"
+    "sym": "FOXA",
+    "exit": "2026-12-22",
+    "R": 2.19,
+    "pnl": 5535.28,
+    "reason": "매매법 교체로 정리"
    },
    {
-    "sym": "ROP",
-    "exit": "2026-12-18",
-    "R": 0.46,
-    "pnl": 183.38,
-    "reason": "반등 청산"
+    "sym": "TAK",
+    "exit": "2026-12-22",
+    "R": 0.67,
+    "pnl": 1063.96,
+    "reason": "매매법 교체로 정리"
    }
   ],
   "lastChanges": [
@@ -141,8 +188,69 @@
    }
   ]
  },
- "signals": [],
- "book": "2026-12-21",
+ "signals": [
+  {
+   "sym": "NUE",
+   "pb": "dv",
+   "taken": true,
+   "why": ""
+  },
+  {
+   "sym": "ESLT",
+   "pb": "dv",
+   "taken": true,
+   "why": ""
+  },
+  {
+   "sym": "P",
+   "pb": "dv",
+   "taken": true,
+   "why": ""
+  },
+  {
+   "sym": "GH",
+   "pb": "dv",
+   "taken": true,
+   "why": ""
+  },
+  {
+   "sym": "RS",
+   "pb": "dv",
+   "taken": true,
+   "why": ""
+  },
+  {
+   "sym": "ILMN",
+   "pb": "dv",
+   "taken": true,
+   "why": ""
+  },
+  {
+   "sym": "PSX",
+   "pb": "dv",
+   "taken": true,
+   "why": ""
+  },
+  {
+   "sym": "LNG",
+   "pb": "dv",
+   "taken": true,
+   "why": ""
+  },
+  {
+   "sym": "EXPD",
+   "pb": "dv",
+   "taken": true,
+   "why": ""
+  },
+  {
+   "sym": "HPE",
+   "pb": "dv",
+   "taken": true,
+   "why": ""
+  }
+ ],
+ "book": "2026-12-22",
  "evolution": {
   "gen": 0,
   "shadows": 0,
