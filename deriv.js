@@ -330,6 +330,28 @@
     if (st.hist.length > 800) st.hist.splice(0, st.hist.length - 800);
     return { skipped: false };
   }
+  // (owner 2026-12-21: "다른매매법 다 없애고") ctx.keep names the only methods left: futures of any other are closed at this
+  // pass's quotes (`live`: the contracts that had one; the rest wait for the next pass). The curve's pair and the
+  // basis get their own closing row, and the basis's bitcoin is sold by the coin part once its quantity here is 0
+  const OFF = '매매법 교체로 정리';
+  function retire(st, ctx, live) {
+    if (!Array.isArray(ctx.keep)) return;
+    const d = ctx.today || ctx.date, now = ctx.now, off = (s) => !ctx.keep.includes(s);
+    for (const k of Object.keys(st.fut)) {
+      const p = st.fut[k], s = p.curve ? 'curve' : p.basis ? 'basis' : 'cta';
+      if (!off(s) || !live.has(k)) continue;
+      const pnl = closeFut(st, k, p.px, now, d, OFF) || 0;
+      if (s === 'curve' && st.curve) st.curve.got = r2((st.curve.got || 0) + pnl);
+      if (s === 'basis') st.closed.push({ kind: 'basis', s: 'basis', name: '비트코인 현·선물 차익', from: p.date, to: d, pnl: r2(pnl), why: OFF });
+    }
+    const legs = Object.values(st.fut);
+    if (off('curve') && st.curve && !legs.some((p) => p.curve)) {
+      const P = st.curve;
+      st.closed.push({ kind: 'curve', s: 'curve', side: P.side, name: P.side > 0 ? '2년·10년 금리차 확대(스티프너)' : '2년·10년 금리차 축소(플래트너)', from: P.d0, to: d, pnl: r2(P.got || 0), R: r4((P.got || 0) / Math.max(1, P.risk)), why: OFF });
+      st.curve = null;
+    }
+    if (off('basis') && !legs.some((p) => p.basis) && !(st.basis && st.basis.qty === 0)) st.basis = { qty: 0, date: d, why: OFF };
+  }
   function openFut(st, f, qty, q, now, d, why) {
     const fee = r2(futFee(f, Math.abs(qty))), slip = r2(Math.abs(qty) * f.mult * f.tick);
     st.cash = r2(st.cash - fee - slip); st.fees = r2(st.fees + fee);
@@ -733,11 +755,13 @@
   }
   function session(st, ctx) {
     if (!st.date) return;
+    const live = new Set();
     for (const k in st.fut) {
       const p = st.fut[k], q = (ctx.fut || {})[k];
       const px = q && q.c1 && q.c1.contract === p.contract ? q.c1.px : q && q.c2 && q.c2.contract === p.contract ? q.c2.px : null;
-      if (px > 0) p.px = px;
+      if (px > 0) { p.px = px; live.add(k); }
     }
+    retire(st, ctx, live);
     manageOptions(st, Object.assign({}, ctx, { date: ctx.today || ctx.date }), false);
     st.at = ctx.now;
   }

@@ -9,6 +9,8 @@
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import * as Verify from './verify.mjs';
+import { mvolOf } from './mvol.mjs';
+import { planMoves } from './flows.mjs';
 const require = createRequire(import.meta.url);
 const E = require('../engine.js');
 const Lab = require('../evolve.js');
@@ -80,23 +82,26 @@ const rpFor = (dates) => {
 };
 // earnings reports (tools/earnings.mjs): the ea method, the pullback filter and the guard, where the checks kept them
 const EARN = Verify.earnData();
-const D = E.prepare(seed, L, intra, { instruments: bondsHist ? (dates) => Bonds.build(bondsHist, L.days, dates) : null, rp: rpFor, earn: EARN });
+// the market's traded volume against its usual level, day by day (tools/mvol.mjs), for the disparity split
+const MVOL = readJSON('data/mvol.json', null);
+const D = E.prepare(seed, L, intra, { instruments: bondsHist ? (dates) => Bonds.build(bondsHist, L.days, dates) : null, rp: rpFor, earn: EARN, mvol: mvolOf(MVOL) });
 const T = D.dates.length;
 // the strategy checks (tools/verify.mjs, owner 2026-11-26: only what a backtest has proved trades), once for each new
 // closed day: every method alone over all the history, the overlays, the futures, rates and coin strategies. The account
 // then runs only the verified methods with fixed rules (no retuning, no ranking of the methods against each other)
 const lastFinal = ((L.days || []).filter((x) => x.final !== false).slice(-1)[0] || {}).date || null;
+// the locked method decides what trades (strategy.json); the checks watch it. With `only` in the lock nothing else is left:
+// only its methods are checked, what the others still hold is sold, and the money goes to the part it trades in
+const LOCK = readJSON('strategy.json', null), ONLY = LOCK && LOCK.only ? LOCK.allow : null;
 let ver = readJSON('data/verify.json', null), verChanged = false;
-if (lastFinal && (!ver || ver.day !== lastFinal || ver.v !== Verify.VERSION || (ver.longKey || null) !== Verify.longKey())) {
+if (lastFinal && (!ver || ver.day !== lastFinal || ver.v !== Verify.VERSION || (ver.lockV || null) !== (LOCK ? LOCK.v : null) || (ver.longKey || null) !== Verify.longKey())) {
   const t1 = Date.now();
   try {
     const toI = D.dates.lastIndexOf(lastFinal);
-    ver = Object.assign(Verify.run({ E, D, MS, Dv, C: require('../crypto.js'), to: toI >= 0 ? toI : T - 1, seed, L, Bonds, bondsHist, lastFinal, earn: EARN }), { day: lastFinal });
+    ver = Object.assign(Verify.run({ E, D, MS, Dv, C: require('../crypto.js'), to: toI >= 0 ? toI : T - 1, seed, L, Bonds, bondsHist, lastFinal, earn: EARN, lock: LOCK }), { day: lastFinal });
     verChanged = true; console.log('verify', Math.round((Date.now() - t1) / 1000) + 's', JSON.stringify(ver.allow));
   } catch (e) { console.log('verify failed', String((e && e.stack) || e).slice(0, 400)); }
 }
-// the locked method decides what trades (strategy.json); the checks watch it
-const LOCK = readJSON('strategy.json', null);
 if (ver && LOCK) {
   const before = JSON.stringify(ver);
   ver = Verify.applyLock(ver, LOCK, Verify.liveStats(book && book.hist && book.hist.trades));
@@ -105,8 +110,9 @@ if (ver && LOCK) {
 const FIXED_MODE = !!(ver && ver.allow);
 if (FIXED_MODE) FORCE.lev = ver.cfg.lev;
 // days whose closing prices are final go into the book
+const RULES = FIXED_MODE ? { allow: ver.allow.stock, keep: ONLY ? ONLY.stock : null, brakes: ver.cfg.brakes, earnFilter: !!ver.cfg.earnFilter, earnGuard: !!ver.cfg.earnGuard, journal: !!ver.cfg.journal } : {};
 const adv = warm || book ? E.advanceBook(D, Object.assign({ book, warm, capital: bookCapital, liveStart, btStart: settings.btStart, tilt: (dt) => (dt === settings.quietDay || brakeDay(dt) ? QUIET : tiltAt(dt)), force: FORCE },
-  FIXED_MODE ? { fixed: true, allow: ver.allow.stock, brakes: ver.cfg.brakes, earnFilter: !!ver.cfg.earnFilter, earnGuard: !!ver.cfg.earnGuard, journal: !!ver.cfg.journal } : {})) : { book: null, added: [] };
+  FIXED_MODE ? Object.assign({ fixed: true }, RULES) : {})) : { book: null, added: [] };
 book = adv.book;
 let bookChanged = adv.added.length > 0 || flowsFixed;
 // the evolution lab, once for each evening (a failure is noted once for that day and does not stop the account)
@@ -185,6 +191,7 @@ let dst = readJSON('data/deriv/state.json', null), derivChanged = false;
 const moveCore = (amount, id, other) => {          // money into (+) or out of (−) the stock book, after its last close
   book = JSON.parse(JSON.stringify(book));
   book.state.cash += amount; book.state.peak += amount; book.state.prevEq += amount;
+  if (ONLY && amount > 0) book.state.fresh = (book.state.fresh || 0) + amount;   // put to work at the next close (engine.js, dv)
   book.flows = (book.flows || []).concat([amount < 0 ? { id, date: book.date, amount: r2(amount), to: other } : { id, date: book.date, amount: r2(amount), from: other }]);
   bookChanged = true;
 };
@@ -215,36 +222,26 @@ if (book && MS['.SPX'] && (!alloc.cio || alloc.cio.date < book.date || alloc.cio
   const iwm = (mk.ix && mk.ix.IWM && mk.ix.IWM.px) || (mk.chain && mk.chain.IWM && mk.chain.IWM.spot) || null;
   const acct0 = coreNow() + (dst ? Dv.equity(dst) : 0) + ((cv && cv.eq) || 0) + transit();
   const wheelHeld = dst ? Object.values(dst.stk || {}).reduce((a, x) => a + x.qty * x.px, 0) + dst.opt.filter((o) => o.side === 'csp').reduce((a, o) => a + o.n * 100 * o.k, 0) : 0;
-  let learn = null; try { learn = learnByPhase(); } catch (e) { learn = null; }
+  let learn = null; if (!ONLY) try { learn = learnByPhase(); } catch (e) { learn = null; }
   const dec = CIO.decide(pic, { exposure: expo, elsCoupon, iwm, account: acct0, wheelHeld, learn, verify: ver });
   alloc.cio = Object.assign(dec, { verSig }); decided = true; allocChanged = true;
   alloc.history = (alloc.history || []).filter((h) => h.date !== book.date).concat([{ date: book.date, key: dec.regime.key, label: dec.regime.label, headline: dec.headline, target: dec.target }]).slice(-250);
   const lt = alloc.tilts[alloc.tilts.length - 1];
   if (!lt || JSON.stringify(lt.core) !== JSON.stringify(dec.tilt.core)) alloc.tilts.push({ from: book.date, core: dec.tilt.core });
 }
-// each part toward its share of the account (moves of at least 2%p of the account and $1,000)
-if (decided && book) {
-  const coreV = coreNow(), derivV = dst ? Dv.equity(dst) : 0, cryptoV = (cv && cv.eq) || 0, tr0 = transit();
-  const total = coreV + derivV + cryptoV + tr0, T = alloc.cio.target, seq = () => 't' + (alloc.transfers.length + 1) + '-' + book.date.replace(/-/g, '');
-  const gap = (v, k) => T[k] * total - v;
-  // the derivatives part (same run, both sides at once)
-  let g = gap(derivV, 'deriv');
-  if (Math.abs(g) >= Math.max(1000, 0.02 * total)) {
-    const amt = g > 0 ? Math.min(g, Math.max(0, book.state.cash - 1000)) : -Math.min(-g, Math.max(0, dst ? Dv.free(dst) - 500 : 0));
-    if (Math.abs(amt) >= 1000) {
-      const id = seq();
+// each part toward its share of the account (tools/flows.mjs): the derivatives part's both sides move in this run; to the
+// coins the book pays now, from the coins the 24-hour loop sends it first and the book takes it in at a later run
+if (book && alloc.cio && alloc.cio.target) {
+  const moves = planMoves({ target: alloc.cio.target, core: coreNow(), deriv: dst ? Dv.equity(dst) : 0, h24: ((cv && cv.eq) || 0) + transit(), coreCash: book.state.cash,
+    derivFree: dst ? Dv.free(dst) : 0, h24Free: (cv && cv.usd) || 0, decided, pending: alloc.transfers.some((t) => (t.to === 'crypto' && !cryptoSeen.has(t.id)) || (t.from === 'crypto' && !t.stockDone)) });
+  for (const m of moves) {
+    const id = 't' + (alloc.transfers.length + 1) + '-' + book.date.replace(/-/g, ''), row = { id, at: new Date().toISOString(), date: book.date, from: m.from, to: m.to, amount: r2(m.amount), stockDone: m.from !== 'crypto', why: alloc.cio.headline };
+    if (m.from === 'deriv' || m.to === 'deriv') {
+      const amt = m.to === 'deriv' ? m.amount : -m.amount;
       if (!dst) dst = Dv.init(Date.now(), book.date);
-      moveCore(-amt, id, 'deriv'); Dv.fund(dst, amt, Date.now(), id); dst.transfers[dst.transfers.length - 1].date = book.date; derivChanged = true;
-      alloc.transfers.push({ id, at: new Date().toISOString(), date: book.date, from: amt > 0 ? 'core' : 'deriv', to: amt > 0 ? 'deriv' : 'core', amount: r2(Math.abs(amt)), stockDone: true, derivDone: true, why: alloc.cio.headline });
-    }
-  }
-  // the 24-hour part (money in: the book pays now; money out: the 24-hour loop sends it first)
-  g = gap(cryptoV + tr0, 'h24');
-  const pend = alloc.transfers.some((t) => (t.to === 'crypto' && !cryptoSeen.has(t.id)) || (t.from === 'crypto' && !t.stockDone));
-  if (!pend && Math.abs(g) >= Math.max(1000, 0.02 * total)) {
-    const id = seq();
-    if (g > 0) { const amt = Math.min(g, Math.max(0, book.state.cash - 1000)); if (amt >= 1000) { moveCore(-amt, id, 'crypto'); alloc.transfers.push({ id, at: new Date().toISOString(), date: book.date, from: 'core', to: 'crypto', amount: r2(amt), stockDone: true, why: alloc.cio.headline }); } }
-    else alloc.transfers.push({ id, at: new Date().toISOString(), date: book.date, from: 'crypto', to: 'core', amount: r2(-g), stockDone: false, why: alloc.cio.headline });
+      moveCore(-amt, id, 'deriv'); Dv.fund(dst, amt, Date.now(), id); dst.transfers[dst.transfers.length - 1].date = book.date; derivChanged = true; row.derivDone = true;
+    } else if (m.to === 'crypto') moveCore(-m.amount, id, 'crypto');
+    alloc.transfers.push(row); allocChanged = true;
   }
 }
 // the derivatives part: one closed day (settle, decide), or a session pass (marks, options)
@@ -262,7 +259,7 @@ if (dst && book) {
     spy: mk.chain && mk.chain.SPY ? mk.chain.SPY.spot : null, today: etToday,
     px: { SPY: (mk.ix && mk.ix.SPY && mk.ix.SPY.px) || null, IWM: (mk.ix && mk.ix.IWM && mk.ix.IWM.px) || null },
     spxNow: (mk.ix && mk.ix['.SPX'] && mk.ix['.SPX'].px) || null, rf: mk.ix && mk.ix.US3M && mk.ix.US3M.px > 0 ? mk.ix.US3M.px / 100 : null, brake: brakeNow,
-    allow: FIXED_MODE ? ver.allow.deriv : null, btc: (cv && cv.last && cv.last.BTC) || valAt('BTC.CM=', d) };
+    allow: FIXED_MODE ? ver.allow.deriv : null, keep: ONLY ? ONLY.deriv : null, btc: (cv && cv.last && cv.last.BTC) || valAt('BTC.CM=', d) };
   if (!dst.date || dst.date < d) { Dv.nightly(dst, ctx); const h = dst.hist[dst.hist.length - 1]; if (h) h.pre = r2(h.eq - (dst.transfers || []).filter((x) => x.date === d).reduce((a, x) => a + x.amount, 0)); }
   else Dv.session(dst, ctx);
   derivChanged = true;
@@ -278,7 +275,7 @@ if (evoChanged) fs.writeFileSync('data/evolution.json', JSON.stringify(evo));
 // what the page shows: the book, plus today while the market is open
 
 const tiltLive = (dt) => (brakeDay(dt) ? QUIET : tiltAt(dt));   // a brake day opens nothing new
-const lv = book ? E.simulate(D, { resume: book, to: T - 1, adaptive: true, log: true, tilt: tiltLive, force: FORCE }) : null;
+const lv = book ? E.simulate(D, Object.assign({ resume: book, to: T - 1, adaptive: true, log: true, tilt: tiltLive, force: FORCE }, ONLY ? Object.assign({ adaptive: false }, RULES) : {})) : null;
 const mv = E.marketView(D, lv ? lv.params : null);
 const res = { D: { last: D.dates[T - 1], lastTime: D.times[T - 1] || null, prov: D.prov ? { date: D.dates[D.prov.t], time: D.prov.time } : null },
   regime: mv.regime, gate: mv.gate, capital, liveStart, live: lv };

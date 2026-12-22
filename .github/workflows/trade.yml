@@ -72,6 +72,9 @@ jobs:
         run: |
           node tools/macro_hist.mjs || echo "market history not refreshed"
           node tools/markets.mjs || echo "live market quotes not refreshed"
+      - name: The market's traded volume against its usual level (the disparity split needs it by the next close)
+        if: steps.mode.outputs.mode == 'nightly' || steps.mode.outputs.mode == 'rebuild'
+        run: node tools/mvol.mjs update || echo "market volume not refreshed"
       - name: Earnings reports (the last weeks and the next month) and the held stocks' news
         if: steps.mode.outputs.mode == 'nightly' || steps.mode.outputs.mode == 'rebuild'
         run: |

@@ -12,7 +12,7 @@
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const pct = (v, d = 1) => (isNum(v) ? (v >= 0 ? '+' : '−') + Math.abs(v * 100).toFixed(d) + '%' : '-');
   const pp = (v) => (isNum(v) ? (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(2) + '%p' : '-');
-  const V = 11;                     // the rules' version: a new version decides again at the next run (11: only verified strategies, no ranking; 2: call spreads, the wheel, staking; 3: the S&P 500 base layer; 4: shorts and leverage; 5: everything allowed, stocks 70 : coins 30; 6: buying calls and puts, naked calls; 7: the long-term downtrend stance; 8: learning from the account's trades by phase; 9: the coin account's trades learn too, one hedge in one place; 10: shorts take profit quickly, longs ride it)
+  const V = 12;                     // the rules' version: a new version decides again at the next run (12: a lock that leaves one method: all the money goes to its part; 11: only verified strategies, no ranking; 2: call spreads, the wheel, staking; 3: the S&P 500 base layer; 4: shorts and leverage; 5: everything allowed, stocks 70 : coins 30; 6: buying calls and puts, naked calls; 7: the long-term downtrend stance; 8: learning from the account's trades by phase; 9: the coin account's trades learn too, one hedge in one place; 10: shorts take profit quickly, longs ride it)
   // the owner's settings (2026-11-21): every strategy may trade in every market phase (the regime only scales risk), and
   // the 24-hour part (coins) holds 30% of the account against 70% for stocks, futures and options
   const OPEN = true, COIN_SHARE = 0.3;
@@ -262,17 +262,24 @@
         why: x.pass ? (x.all ? `검증 통과: ${x.all.n}건 평균 ${fmtR(x.all.avgR)}, 손익 $${Math.round(x.all.pnl).toLocaleString('en-US')} (전반 ${fmtR(x.h1.avgR)} · 후반 ${fmtR(x.h2.avgR)})` : `검증 통과: ${x.why}`)
           : `매매 안 함: ${x.why}${x.all ? ` (${x.all.n}건 평균 ${fmtR(x.all.avgR)}, 손익 $${Math.round(x.all.pnl).toLocaleString('en-US')})` : ''}` }));
     const on = items.filter((x) => x.on);
-    const LK = ver.lock || null;
-    const C1 = Object.fromEntries(['bo', 'pb', 'dt', 'bd', 'sb', 'ch', 'cs', 'mo', 'ea', 'rt', 'lt', 'hi', 'lv', 'rv'].map((k) => [k, A.stock.includes(k) ? 1 : 0]));
+    const LK = ver.lock || null, ONLY = !!(LK && LK.only);
+    const C1 = Object.fromEntries(['bo', 'pb', 'dt', 'bd', 'sb', 'ch', 'cs', 'mo', 'ea', 'rt', 'lt', 'hi', 'lv', 'rv', 'dv'].map((k) => [k, A.stock.includes(k) ? 1 : 0]));
     const h24 = { trend: 1, scalp: 1, arb: 1, tok: 1, tokSmall: 1, mr: 1, mm: 1 };
     const opt = { base: false, credit: false, callCredit: false, wheel: false, hedge: false, longOpt: false, nakedCall: false, ratio: false, bear: false, off: false, hedgeOff: '옵션은 검증 전이라 쓰지 않습니다' };
     return Object.assign(out, {
       mode: 'verified', verifyDay: ver.day || null, rule: ver.rule, cfg: ver.cfg, lock: LK,
-      headline: LK ? `${LK.name}: ${on.length}가지만 매매 · 나머지 ${items.length - on.length}가지는 점검만` : `검증을 통과한 ${on.length}가지만 매매 · 나머지 ${items.length - on.length}가지는 증명될 때까지 쉼`,
+      headline: ONLY ? (A.stock.length ? `${LK.name} 하나로만 매매` : `${LK.name}: 점검에 걸려 새 매매를 멈춤`) : LK ? `${LK.name}: ${on.length}가지만 매매 · 나머지 ${items.length - on.length}가지는 점검만` : `검증을 통과한 ${on.length}가지만 매매 · 나머지 ${items.length - on.length}가지는 증명될 때까지 쉼`,
       items, learn: { phase: p.trend, rows: [], table: out.learn && out.learn.table },
       tilt: { core: C1, fut: { budget: 0.06, tilt: {} }, opt, els: { on: false, max: 0, minCoupon: 0.07, coupon: out.tilt.els && out.tilt.els.coupon }, h24 },
-      target: { core: 0.55, deriv: 0.15, h24: COIN_SHARE },
-      rules: [
+      // the shares: stocks 55, futures 15, coins 30 (the owner's); with a lock that leaves only some methods (LK.only), a
+      // part with none of them gets nothing and its money goes to the stocks
+      target: (() => { const d = LK && LK.only && !A.deriv.length ? 0 : 0.15, h = LK && LK.only && !A.crypto.length ? 0 : COIN_SHARE; return { core: Math.round((1 - d - h) * 100) / 100, deriv: d, h24: h }; })(),
+      rules: ONLY ? [
+        `${LK.name} 하나만 매매합니다. ${LK.locked}에 고정했고, 다음 검토는 ${LK.reviewAfter} 이후입니다`,
+        `매일 밤 2009년부터 그날까지의 기록으로 다시 점검합니다(${ver.rule}). 전체 기록이 손실로 바뀌거나 실제 매매가 뚜렷이 나쁘면 새 매매를 멈춥니다`,
+        '계좌의 돈은 모두 주식 장부에 둡니다. 쓰지 않는 현금은 RP 이자를 받습니다',
+        '비상 정지: 계좌가 고점보다 15% 내려가면 최대 10거래일 신규 매수를 멈춥니다. 하루에 3% 내려가면 그날은 새로 사지 않습니다',
+      ] : [
         `검증 기준: ${ver.rule}. 혼자 통과해도 검증된 다른 방법과 함께 돌렸을 때 빼는 편이 전반·후반 모두 나으면 뺍니다. 헷지·레버리지·완만한 손실 브레이크도 같은 방식으로 넣을지 정합니다`,
         '통과한 방법은 정해진 기본 규칙 그대로, 정해진 위험으로 매매합니다. 방법끼리 순위를 매기거나 시황에 따라 비중을 바꾸지 않습니다',
         LK ? `방법은 ${LK.locked}에 고정했습니다(${LK.name}). 매일 밤 점검은 계속하지만 새 방법을 넣지 않고, 확정된 방법의 전체 기록이 손실로 바뀌거나 실제 매매가 뚜렷이 나쁠 때만 멈춥니다. 다음 검토는 ${LK.reviewAfter} 이후입니다`

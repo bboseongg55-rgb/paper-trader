@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const E = require(ROOT + 'engine.js'), Bonds = require(ROOT + 'bonds.js');
-const Verify = await import('./verify.mjs');
+const Verify = await import('./verify.mjs'), { mvolOf } = await import('./mvol.mjs');
 const readJSON = (f, d) => { try { return JSON.parse(fs.readFileSync(ROOT + f, 'utf8')); } catch { return d; } };
 
 export const START = '2026-12-22';   // the first trading day the shadow trades
@@ -27,12 +27,12 @@ export const CAND = {
   allow: ['mo', 'ea'], params: { trailK: 8, holdK: 1, maxPosW: 0.15 }, force: { lev: 1, regimeLevel: 0 },
   fixed: { riskPct: 0.03, maxPositions: 20, heatMax: 0.25, sectorMax: 6 }, mom: { top: 10, look: 126 },
 };
-export const CUR = { name: '지금 확정 규칙(같은 조건으로 다시 계산)', allow: ['mo', 'ea'], params: {}, force: { lev: 1, regimeLevel: 0 }, fixed: {}, mom: {} };
+export const CUR = { name: '지금 확정 규칙: 이격 분해(같은 조건으로 다시 계산)', allow: ['dv'], params: {}, force: { lev: 1, regimeLevel: 0 }, fixed: {}, mom: {} };
 
 const seed = readJSON('data/seed.json'), live = readJSON('data/live.json', { days: [] }), settings = readJSON('data/settings.json', {});
 const bondsHist = readJSON('data/bonds_hist.json', null), MS = (readJSON('data/macro_hist.json', null) || {}).s || {};
 const L = Object.assign({}, live, { days: (live.days || []).filter((d) => d.final !== false) });
-const D = E.prepare(seed, L, {}, { instruments: bondsHist ? (dates) => Bonds.build(bondsHist, L.days, dates) : null, rp: Verify.rpOf(MS), earn: Verify.earnData() });
+const D = E.prepare(seed, L, {}, { instruments: bondsHist ? (dates) => Bonds.build(bondsHist, L.days, dates) : null, rp: Verify.rpOf(MS), earn: Verify.earnData(), mvol: mvolOf(readJSON('data/mvol.json', null)) });
 const lastFinal = (L.days.slice(-1)[0] || {}).date || null;
 const from = D.dates.findIndex((d) => d >= START), to = lastFinal ? D.dates.lastIndexOf(lastFinal) : -1;
 const capital = settings.capital || 1000000;

@@ -4,9 +4,10 @@ import { createRequire } from 'node:module';
 import { falseDays, repairSplits, thinDays, splitRatio } from './record.mjs';
 import { ratios, mvolOf, missingDays } from './mvol.mjs';
 import * as Verify from './verify.mjs';
+import { planMoves } from './flows.mjs';
 import fs from 'node:fs';
 const require = createRequire(import.meta.url);
-const E = require('../engine.js');
+const E = require('../engine.js'), Dv = require('../deriv.js'), CIO = require('../cio.js');
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
 const near = (a, b, tol, msg) => assert.ok(Math.abs(a - b) <= tol, `${msg || ''} ${a} vs ${b}`);
@@ -176,6 +177,56 @@ test('with the method alone in the lock, only it is checked and only it may trad
 test('the whole book is measured beside the index, in both halves', () => {
   const m = market({ T: 900, seed: 3 }), D = prep(m), b = Verify.run({ E, D, MS: {}, lock: LOCK2 }).overlays.tests[0];
   assert.equal(b.k, 'base'); for (const k of ['all', 'h1', 'h2']) { assert.ok(Number.isFinite(b.res[k].sharpe)); assert.ok(Number.isFinite(b.res.bench[k].ret)); }
+});
+
+// ── the change-over: what the old methods hold goes, their money comes over
+const cut = (m, T) => ({ seed: { dates: m.seed.dates.slice(0, T), spx: m.seed.spx.slice(0, T), syms: m.seed.syms.map((x) => Object.assign({}, x, { c: x.c.slice(0, T), e: x.e.slice(0, T) })) }, mv: m.mv.slice(0, T) });
+const FIX = { fixed: true, brakes: 'emergency', force: { lev: 1, regimeLevel: 0 }, capital: 1e6, warm: {} };
+const NEW = { allow: ['dv'], keep: ['dv'] };
+test('at the first close under the new lock the old holdings are sold and the new ones bought', () => {
+  const m = market({ T: 330 }), D0 = prep(cut(m, 300)), o = Object.assign({ liveStart: m.seed.dates[280] }, FIX), b0 = E.advanceBook(D0, Object.assign({ allow: ['mo'] }, o)).book, old = b0.state.positions.map((p) => p.sym);
+  assert.ok(old.length >= 3 && b0.state.positions.every((p) => p.pb === 'mo'));
+  const D1 = prep(cut(m, 301)); D1.prov = { t: 300, time: '11:00' };
+  assert.equal(E.simulate(D1, Object.assign({ resume: b0, to: 300 }, FIX, NEW)).open.filter((p) => p.pb === 'mo').length, old.length, 'nothing is sold while the market is open');
+  const b1 = E.advanceBook(prep(cut(m, 301)), Object.assign({ book: b0 }, NEW, o)).book, gone = b1.hist.trades.filter((x) => x.exitDate === m.seed.dates[300]);
+  assert.deepEqual(gone.map((x) => x.sym).sort(), old.sort()); assert.ok(gone.every((x) => /매매법 교체|손절/.test(x.reason)));
+  assert.equal(b1.state.positions.length, 15); assert.ok(b1.state.positions.every((p) => p.pb === 'dv'));
+});
+test('money that comes in later goes into the same names in the same proportions, at the next close', () => {
+  const m = market({ T: 330 }), o = Object.assign({ liveStart: m.seed.dates[295] }, FIX, NEW), b = E.advanceBook(prep(cut(m, 296)), o).book, had = new Map(b.state.positions.map((p) => [p.sym, p]));
+  const eq = b.hist.equity.at(-1).eq; b.state.cash += eq / 2; b.state.peak += eq / 2; b.state.prevEq += eq / 2; b.state.fresh = eq / 2;
+  const b1 = E.advanceBook(prep(cut(m, 297)), Object.assign({ book: b }, o)).book, lots = b1.state.positions.filter((p) => p.t0 === 0);
+  assert.equal(lots.length, 15);
+  for (const p of lots) { near(p.qty / had.get(p.sym).qty, 0.5, 0.03, 'half again'); assert.equal(p.stop, had.get(p.sym).stop, 'one stop for the name'); }
+  assert.ok(!b1.state.fresh); const b2 = E.advanceBook(prep(cut(m, 298)), Object.assign({ book: b1 }, o)).book;
+  assert.equal(b2.state.positions.length, 30, 'once'); assert.equal(new Set(b2.state.positions.map((p) => p.sym)).size, 15);
+});
+test('futures of methods outside the lock are closed at the session quotes, the bitcoin leg with them', () => {
+  const day = '2026-12-21', px = { ZT: 105, ZN: 112, SIL: 42, MBT: 45000 }, q = (k) => ({ c1: { contract: 'C', px: px[k] * 1.01, settle: px[k], settleDate: day, exp: '2099-12-31' } }), st = Dv.init(0, day);
+  Dv.fund(st, 150000, 0, 'x', 't'); st.date = day;
+  const leg = (k, qty, tag) => { const f = Dv.FUT_BY[k]; st.fut[k] = Object.assign({ key: k, name: f.name, g: f.g, mult: f.mult, qty, contract: 'C', exp: '2099-12-31', entry: px[k], mark: px[k], px: px[k], best: px[k], date: day, t: 0, why: '', real: 0, feesPaid: 0 }, tag); };
+  leg('ZT', -5, { curve: true }); leg('ZN', 3, { curve: true }); leg('SIL', -2, {}); leg('MBT', -21, { basis: true }); st.curve = { side: -1, s0: 0.2, d0: day, risk: 1 }; st.basis = { qty: 2.1, date: day };
+  const ctx = { date: day, today: '2026-12-22', now: 1, fut: { ZT: q('ZT'), ZN: q('ZN'), MBT: q('MBT') }, hist: {}, chain: null, allow: [], keep: [] };
+  Dv.session(st, ctx); assert.deepEqual(Object.keys(st.fut), ['SIL'], 'no quote, no sale');
+  ctx.fut.SIL = q('SIL'); Dv.session(st, ctx); assert.deepEqual(Object.keys(st.fut), []); assert.equal(st.curve, null); assert.equal(st.basis.qty, 0);
+  assert.ok(st.fills.filter((f) => f.side !== 'roll').every((f) => /매매법 교체/.test(f.why))); assert.equal(Dv.free(st), st.cash);
+  const by = st.closed.map((c) => c.s + ':' + c.kind).sort(); assert.deepEqual(by, ['basis:basis', 'basis:fut', 'cta:fut', 'curve:curve', 'curve:fut', 'curve:fut']);
+  const st2 = Dv.init(0, day); Dv.fund(st2, 1e5, 0, 'x', 't'); st2.date = day; Object.assign(st2.fut, {}); const n = st2.fills.length; Dv.session(st2, Object.assign({}, ctx, { keep: null })); assert.equal(st2.fills.length, n);
+});
+test('money goes to the parts that trade: the shares with every part on, all of it to the stocks with only them', () => {
+  const pic = { trend: 'up', vol: 0.12 }, v = (allow, lock) => CIO.verified({ tilt: { els: {} } }, { allow, lock, items: [], cfg: {}, rule: 'r' }, pic).target;
+  assert.deepEqual(v({ stock: ['mo'], deriv: ['cta'], crypto: ['basis'] }), { core: 0.55, deriv: 0.15, h24: 0.3 });
+  assert.deepEqual(v({ stock: ['mo'], deriv: ['cta'], crypto: [] }, { name: 'v1' }), { core: 0.55, deriv: 0.15, h24: 0.3 }, 'a coin method resting for now keeps its money');
+  assert.deepEqual(v({ stock: ['dv'], deriv: [], crypto: [] }, { name: 'v2', only: true }), { core: 1, deriv: 0, h24: 0 });
+});
+test('a part that no longer trades sends what is free at once, every run, and never twice', () => {
+  const T1 = { core: 1, deriv: 0, h24: 0 }, a = { target: T1, core: 545000, deriv: 154000, h24: 300000, coreCash: 2, derivFree: 120000.4, h24Free: 205224.33, decided: false, pending: false };
+  assert.deepEqual(planMoves(a), [{ from: 'deriv', to: 'core', amount: 120000 }, { from: 'crypto', to: 'core', amount: 205223 }]);
+  assert.deepEqual(planMoves(Object.assign({}, a, { pending: true })), [{ from: 'deriv', to: 'core', amount: 120000 }]);
+  assert.deepEqual(planMoves(Object.assign({}, a, { deriv: 0.4, derivFree: 0.4, h24: 0.7, h24Free: 0.7 })), []);
+  const T2 = { core: 0.55, deriv: 0.15, h24: 0.3 }, b = { target: T2, core: 600000, deriv: 100000, h24: 300000, coreCash: 90000, derivFree: 80000, h24Free: 200000, decided: true, pending: false };
+  assert.deepEqual(planMoves(b), [{ from: 'core', to: 'deriv', amount: 50000 }]); assert.deepEqual(planMoves(Object.assign({}, b, { decided: false })), []);
+  assert.deepEqual(planMoves(Object.assign({}, b, { deriv: 140000, core: 560000 })), [], 'under 2% of the account');
 });
 
 let bad = 0;

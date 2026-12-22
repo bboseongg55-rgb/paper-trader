@@ -17,6 +17,8 @@ while :; do
   echo "$DATE $HM ${OUT:0:260}"
   if echo "$OUT" | grep -q '"changed":true'; then
     node tools/markets.mjs 2>&1 | tail -1 | cut -c1-200
+    # the market volume of any closed day still missing (the evening run was dropped, or the source was late); else no calls
+    node tools/mvol.mjs update 2>&1 | tail -1 | cut -c1-200
     RUN=$(node tools/run.mjs 2>&1); RC=$?
     echo "${RUN##*$'\n'}" | cut -c1-260
     if [ "$RC" -ne 0 ]; then

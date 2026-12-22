@@ -815,6 +815,11 @@
     // rest do not open new trades and the methods are not ranked against each other; each verified one keeps full risk
     const allow = Array.isArray(opts.allow) ? opts.allow : null;
     const can = (k) => (!only || only === k) && (!allow || allow.includes(k));
+    // the only methods the owner's lock leaves (owner 2026-12-21: "다른매매법 다 없애고"): what any other one still holds is
+    // sold at the next close. A locked method that is merely stopped by its record keeps its holdings and their exits
+    const KEEP = Array.isArray(opts.keep) ? new Set(opts.keep) : null, OFF = '매매법 교체로 정리';
+    // money that came into the book after its last close and is not at work yet (tools/run.mjs)
+    let fresh = BS && isNum(BS.fresh) ? BS.fresh : 0;
     const scores = Object.assign({ bo: 0, pb: 0, dt: 0, sb: 0, ch: 0, cs: 0, mo: 0, ea: 0, rt: 0, lt: 0, hi: 0, lv: 0, rv: 0, dv: 0 }, (BS ? BS.scores : opts.scores) || {});
     // share of the normal 1-trade risk each playbook may use, set by the strategy tournament
     let M = allow ? Object.fromEntries(METHODS.map((k) => [k, allow.includes(k) ? 1 : 0]))
@@ -1152,6 +1157,7 @@
           p.mfeR = Math.max(p.mfeR, (p.fill - px) / p.R1);
           let why = null;
           if (px >= p.stop) why = p.stop < p.stop0 - 1e-9 ? (px <= p.fill ? '공매도 추적 손절(이익 보호)' : '공매도 추적 손절') : '공매도 손절';
+          else if (KEEP && !KEEP.has(p.pb)) why = OFF;
           else if (asymOn && (p.fill - px) / p.R1 >= AS.shortTakeR) why = `공매도 익절(+${AS.shortTakeR}R)`;
           else if (p.tgt != null && px <= p.tgt) why = '공매도 목표가(다음 지지선) 도달';
           else if (t - p.t0 >= (p.pb === 'cs' ? CK.timeStop : P.timeStop_bo) && p.mfeR < 0.5) why = '공매도 시간 손절';
@@ -1166,6 +1172,7 @@
         p.mfeR = Math.max(p.mfeR, (px - p.fill) / p.R1);
         let reason = null;
         if (px <= p.stop) reason = (p.pb === 'bd' ? '채권 ' : '') + (p.stop > p.stop0 + 1e-9 ? (px >= p.fill ? '추적 손절(이익 보호)' : '추적 손절') : '손절');
+        else if (KEEP && !KEEP.has(p.pb)) reason = OFF;
         else if (earnGuard && p.pb !== 'bd' && t - 1 > p.t0 && (() => { const g = EA.sig[p.i].get(t); return g && isNum(g.surp) && g.surp <= EK.guardSurp && g.ear <= EK.guardEar; })()) { const g = EA.sig[p.i].get(t); reason = `실적 악화로 정리(예상보다 ${g.surp.toFixed(1)}%, 발표 앞뒤 2일 S&P 500보다 ${(g.ear * 100).toFixed(1)}%)`; }
         else if (p.pb === 'ea' && t - p.t0 >= EK.hold) reason = `실적 추세 보유 기간 끝(${EK.hold}거래일)`;
         else if (p.pb === 'rv' && t - p.t0 >= FIXED.fac.rv.hold) reason = `단기 반전 보유 기간 끝(${FIXED.fac.rv.hold}거래일)`;
@@ -1475,6 +1482,17 @@
       // a stop, a rank sale) is filled at the same close from the top of the list. The size is a fixed share of the day's
       // risk for each place, so a wild market is bought less; the stop never moves
       const dvHeld = () => new Set(positions.filter((p) => p.pb === 'dv').map((p) => p.i)), dvDay = t % VK.every === 0, dvBuy = can('dv') && !blocked.length && riskMul('dv') > 0;
+      // money that came in goes into the names already held, in the same proportions and with the same stops (a second lot of each)
+      if (!prov && dvBuy && fresh > 0) {
+        const lots = positions.filter((p) => p.pb === 'dv' && p.t0 < t && isNum(D.S[p.i].c[t]) && !(dvDay && !dvRank(D, t).slice(0, VK.keep).some((r) => r.i === p.i))), eq = marked(t), share = fresh / Math.max(1, eq - fresh);
+        if (fresh >= 0.01 * eq) for (const p of lots) {
+          const c = D.S[p.i].c[t], fill = c * (1 + FIXED.slip), qty = Math.floor(Math.min(p.qty * share, bpow(eq) / fill));
+          if (qty < 1) continue;
+          const feeIn = catFee(qty); cash -= qty * fill + feeIn;
+          positions.push(Object.assign({}, p, { id: ++idSeq, t0: t, et: (D.times && D.times[t]) || null, fill, qty, R1: fill - p.stop, maxC: c, mfeR: 0, miss: 0, feeIn, ctx: ctxAt(t), why: `새로 들어온 돈을 보유 종목에 같은 비율로 더 삼(${Math.round(share * 100)}%) · ${p.why}` }));
+        }
+        fresh = 0;
+      }
       if (!prov && (dvBuy || dvHeld().size) && (dvDay || (dvBuy && dvHeld().size < VK.top))) {
         const lst = dvRank(D, t), keep = new Set(lst.slice(0, VK.keep).map((r) => r.i));
         if (dvDay && lst.length) for (const p of positions.slice()) if (p.pb === 'dv' && !keep.has(p.i) && isNum(D.S[p.i].c[t]) && t > p.t0) learn(closeTrade(p, t, D.S[p.i].c[t], `이격 분해 순위 밖(상위 ${VK.keep}위 밖, ${VK.every}거래일마다 교체)`), t);
@@ -1486,7 +1504,7 @@
             const sig = { sym: x.s, name: x.n, pb: 'dv', rs: x.rs[t], price: round(c, 2), taken: false, why: '' };
             todaySignals.push(sig);
             if ((cool.get(r.i) || 0) > t) { sig.why = '최근 손절 뒤 쉬는 중'; continue; }
-            if (x.sec !== '기타' && positions.filter((p) => p.pb === 'dv' && D.S[p.i].sec === x.sec).length >= VK.sector) { sig.why = `같은 업종 ${VK.sector}종목 한도`; continue; }
+            if (x.sec !== '기타' && [...held].filter((i) => D.S[i].sec === x.sec).length >= VK.sector) { sig.why = `같은 업종 ${VK.sector}종목 한도`; continue; }
             const v = sv(x, t), fill = c * (1 + FIXED.slip), atr = v * c, stop = fill - VK.stopK * atr;
             const want = Math.min(VK.vol / VK.top / v, VK.cap) * mult * riskMul('dv') * eq, qty = Math.floor(Math.min(want, bpow(eq)) / fill);
             if (qty < 1 || qty * fill < FIXED.minValue * eq) { sig.why = '현금 부족'; continue; }
@@ -1663,7 +1681,7 @@
       snapshot = {
         P: Object.assign({}, P), base: Object.assign({}, B), scores: Object.assign({}, scores), M: Object.assign({}, M),
         ev: Object.assign(JSON.parse(JSON.stringify(ev)), { mkt: ev.mkt.map(off) }),
-        cash, peak, idSeq, prevEq, dtCount, streak, ddStopOn, ddAt: ddAt >= 0 ? off(ddAt) : null, ddBase, lastRiskKey, riskState: JSON.parse(JSON.stringify(riskState)), mInt, rpInt,
+        cash, peak, idSeq, prevEq, fresh: fresh > 0 ? fresh : undefined, dtCount, streak, ddStopOn, ddAt: ddAt >= 0 ? off(ddAt) : null, ddBase, lastRiskKey, riskState: JSON.parse(JSON.stringify(riskState)), mInt, rpInt,
         lastSelect: off(lastSelect), dtPausedUntil: off(dtPausedUntil), blockUntil: off(blockUntil), lastMarketLoss: off(lastMarketLoss), lastValidate: off(lastValidate),
         positions: positions.map((p) => { const q = Object.assign({}, p, { sym: nm(p.i), t0: off(p.t0) }); delete q.i; return q; }),
         reviews: reviews.filter((r) => r.due > lastT).map((r) => ({ due: off(r.due), tr: r.tr, sym: nm(r.i) })),
@@ -1778,7 +1796,7 @@
   // o: {book, warm, capital, liveStart, btStart}. Returns the book through the last day with final prices and the days added.
   // the verified, fixed-rule account (owner 2026-11-26): the default rules never retuned, only the verified methods,
   // the brakes the checks kept
-  function fixedOpts(o) { return o.fixed ? { adaptive: false, allow: o.allow || [], brakes: o.brakes || 'emergency', earnFilter: !!o.earnFilter, earnGuard: !!o.earnGuard, journal: !!o.journal } : {}; }
+  function fixedOpts(o) { return o.fixed ? { adaptive: false, allow: o.allow || [], keep: o.keep || null, brakes: o.brakes || 'emergency', earnFilter: !!o.earnFilter, earnGuard: !!o.earnGuard, journal: !!o.journal } : {}; }
   function advanceBook(D, o) {
     const lf = lastFinalIdx(D);
     const li = D.dates.findIndex((d) => d >= o.liveStart);
