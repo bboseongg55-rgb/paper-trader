@@ -200,11 +200,12 @@
     const meta = (live && live.meta) || {};
     const lastRaw = S.map((x) => { for (let i = x.c.length - 1; i >= 0; i--) if (isNum(x.c[i])) return x.c[i]; return NaN; });
     const lastCap = S.map(() => NaN);                // the exchange's market cap on the stock's last live day (none in the seed)
+    const lastAt = S.map((x) => { for (let i = x.c.length - 1; i >= 0; i--) if (isNum(x.c[i])) return i; return -1; });   // the day of that last price
     const notes = [];
     const lastSeed = dates[dates.length - 1];
     const liveList = Array.isArray(live) ? live : (live && live.days) || [];
     const days = liveList.filter((d) => d && d.date > lastSeed && d.rows).sort((a, b) => (a.date < b.date ? -1 : 1));
-    for (const day of days) {
+    for (const [dk, day] of days.entries()) {
       if (dates.includes(day.date)) continue;
       dates.push(day.date);
       const t = dates.length - 1;
@@ -221,29 +222,35 @@
           known.add(companyKey(m[0]));
           i = S.length; bySym.set(sym, i);
           S.push({ s: sym, n: m[0] || sym, sec: m[1] || '기타', c: new Array(t + 1).fill(NaN), e: new Array(t + 1).fill(0) });
-          lastRaw.push(NaN); lastCap.push(NaN);
+          lastRaw.push(NaN); lastCap.push(NaN); lastAt.push(-1);
         }
         const x = S[i];
         const px = r[0], pct = r[1];
-        // split check: the raw price jump is a clean split ratio, either after removing the exchange's reported
-        // change or by itself (the exchange does not always adjust its own % change on the split day). By itself only when the
-        // market cap held (a split leaves it unchanged; a real 50% crash halves it) or the exchange gave no % change
+        // split check: the raw price jump is a clean split ratio, either after removing the reported change or by itself
+        // (the reported change is not always adjusted on the split day). By itself the company must be worth about the
+        // same afterwards (a real 50% crash halves it), and the list's market cap of the day itself cannot tell: it is
+        // taken in the morning, and on SNDK's 10:1 split (2026-11-20: 762.54 → 79.49) it read 110, then 967, then 101.
+        // The next day's decides; on the day itself, with nothing to judge by yet, that close waits (no price that day)
         if (isNum(lastRaw[i])) {
           const raw = px / lastRaw[i];
           const rep = isNum(pct) ? 1 + pct / 100 : NaN;
           const f = isNum(rep) ? raw / rep : NaN;
           const nearF = isNum(f) ? nearestSplit(f) : NaN, nearR = nearestSplit(raw);
           let factor = NaN;
-          if (isNum(f) && Math.abs(f - 1) > 0.15 && Math.abs(f / nearF - 1) < 0.06) factor = nearF;
-          else if (Math.abs(Math.log(raw)) > Math.log(1.8) && Math.abs(raw / nearR - 1) < 0.03
-            && (!isNum(pct) || (lastCap[i] > 0 && r[2] > 0 && Math.abs(r[2] / lastCap[i] - 1) < 0.1))) factor = nearR;
+          // (after days without a price the jump also holds what the stock did meanwhile: a 3:2 cannot be told from that)
+          if (isNum(f) && Math.abs(f - 1) > 0.15 && Math.abs(f / nearF - 1) < 0.06 && (lastAt[i] === t - 1 || Math.abs(Math.log(nearF)) > Math.log(1.8))) factor = nearF;
+          else if (Math.abs(Math.log(raw)) > Math.log(1.8) && Math.abs(raw / nearR - 1) < (isNum(pct) ? 0.08 : 0.03)) {
+            const nx = days[dk + 1] && days[dk + 1].rows[sym], kept = nx && lastCap[i] > 0 && nx[2] > 0 ? nx[2] / lastCap[i] : NaN;
+            if (!isNum(pct) || (kept > 0.7 && kept < 1.4)) factor = nearR;
+            else if (!days[dk + 1] && lastCap[i] > 0) { notes.push({ date: day.date, sym, splitWait: round(raw, 4) }); continue; }
+          }
           if (isNum(factor)) {
             for (let j = 0; j < t; j++) if (isNum(x.c[j])) x.c[j] *= factor;
             notes.push({ date: day.date, sym, split: round(1 / factor, 3) });
             splitAdj.push({ sym, t, factor });
           }
         }
-        x.c[t] = px; lastRaw[i] = px; lastCap[i] = isNum(r[2]) ? r[2] : NaN;
+        x.c[t] = px; lastRaw[i] = px; lastAt[i] = t; lastCap[i] = isNum(r[2]) ? r[2] : NaN;
         x.e[t] = (r[2] >= 20 && px >= 5) ? 1 : 0;
       }
       spx.push(isNum(day.spx) ? day.spx : NaN);

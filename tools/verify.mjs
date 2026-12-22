@@ -12,6 +12,8 @@ import zlib from 'node:zlib';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { falseDays, repairSplits, thinDays } from './record.mjs';
+import { mvolOf } from './mvol.mjs';
 const require = createRequire(import.meta.url);
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const readJSON = (f, d) => { try { return JSON.parse(fs.readFileSync(ROOT + f, 'utf8')); } catch { return d; } };
@@ -68,32 +70,42 @@ export function longParts() {
   const Y = g('data/hist/long_stocks.json.gz'), M = g('data/hist/sp500_members.json.gz'), X = g('data/hist/long_misc.json.gz'), F = g('data/hist/fred_rates.json.gz');
   // the stocks only once the fetch got through its whole list (a part of it would be the list cut at some letter)
   const stocks = !!(Y && Y.s && M && M.rows && !(Y.pending > 0));
-  return stocks || X ? { Y: stocks ? Y : null, M, X: X || {}, F, stocks } : null;
+  return stocks || X ? { Y: stocks ? Y : null, M, X: X || {}, F, stocks, V: stocks ? g('data/hist/long_volume.json.gz') : null } : null;
 }
 const ynorm = (s) => String(s).toUpperCase().replace(/[./]/g, '-');
+// a name's traded volume (thousands of shares) on the given days, from tools/volume.mjs's file; null without one
+export function volumeOn(P, sym, dates) {
+  const r = P.V && P.V.s[ynorm(sym)]; if (!r) return null;
+  P.V.at = P.V.at || new Map(P.V.dates.map((d, i) => [d, i]));
+  return dates.map((d) => { const i = P.V.at.get(d); return i == null || i < r[0] ? null : r[1][i - r[0]] || null; });
+}
 export function longSeed(seed, P) {
-  const d0 = seed.dates[0], cal = P.Y.dates, at = new Map(cal.map((d, i) => [d, i]));
-  const hd = cal.filter((d) => d >= '2009-06-01' && d < d0);
+  const d0 = seed.dates[0], cal = P.Y.dates, at = new Map(cal.map((d, i) => [d, i])), gs = P.X['.SPX'] || {};
+  // the record is put right first (tools/record.mjs): days the exchange was closed go out, then per name the splits the
+  // source missed, and the days a name trades far too little to be the company it should be
+  const hd0 = cal.filter((d) => d >= '2009-06-01' && d < d0), rowsY = Object.values(P.Y.s), shut = falseDays(hd0, hd0.map((d) => { const i = at.get(d); return rowsY.reduce((n, r) => n + (r[1][i - r[0]] > 0 ? 1 : 0), 0); }));
+  const hd = hd0.filter((d) => !shut.has(d)), mk = hd.map((d, i) => (i && gs[d] > 0 && gs[hd[i - 1]] > 0 ? Math.log(gs[d] / gs[hd[i - 1]]) : 0));
+  const right = (y, c, known) => { const v = volumeOn(P, y, hd) || hd.map(() => null); return { c: repairSplits(c, v, mk).c, thin: P.V ? thinDays(c, v, known) : null }; };
   const ix = (sym, d) => { const r = P.Y.s[sym]; if (!r) return NaN; const i = at.get(d); if (i == null || i < r[0]) return NaN; const v = r[1][i - r[0]]; return v > 0 ? v : NaN; };
   // the S&P 500 list on each historical day
   const rows = (P.M && P.M.rows) || [], sets = rows.map((r) => new Set(r[1].split(',')));
   let k = -1; const memb = hd.map((d) => { while (k + 1 < rows.length && rows[k + 1][0] <= d) k++; return k >= 0 ? sets[k] : null; });
   const scaleAt = (sym, c) => { for (let t = 0; t < seed.dates.length && t < 60; t++) { const a = c[t], b = ix(sym, seed.dates[t]); if (a > 0 && b > 0) return a / b; } return null; };
   const syms = seed.syms.map((x) => {
-    const y = ynorm(x.s), f = scaleAt(y, x.c);
-    const c = hd.map((d) => (f ? ix(y, d) * f : NaN)), e = hd.map((d, i) => (memb[i] && memb[i].has(y) && c[i] > 0 ? '1' : '0')).join('');
+    const y = ynorm(x.s), f = scaleAt(y, x.c), { c, thin } = right(y, hd.map((d) => (f ? ix(y, d) * f : NaN)), true);
+    const e = hd.map((d, i) => (memb[i] && memb[i].has(y) && c[i] > 0 && !(thin && thin[i]) ? '1' : '0')).join('');
     return Object.assign({}, x, { c: c.map((v) => (v > 0 ? +v.toPrecision(7) : null)).concat(x.c), e: e + x.e });
   });
   // past members the book does not track: their own closes up to March 2024, never bought after September 2023
   const own = new Set(seed.syms.map((x) => ynorm(x.s)));
   for (const y of Object.keys(P.Y.s)) {
     if (own.has(y)) continue;
-    const c = hd.map((d) => ix(y, d)), e = hd.map((d, i) => (d < '2023-10-01' && memb[i] && memb[i].has(y) && c[i] > 0 ? '1' : '0')).join('');
+    const { c, thin } = right(y, hd.map((d) => ix(y, d)), false), e = hd.map((d, i) => (d < '2023-10-01' && memb[i] && memb[i].has(y) && c[i] > 0 && !(thin && thin[i]) ? '1' : '0')).join('');
     if (!e.includes('1')) continue;
     const tail = seed.dates.map((d) => { const v = ix(y, d); return v > 0 ? v : null; });
     syms.push({ s: y, n: y, sec: '기타', c: c.map((v) => (v > 0 ? v : null)).concat(tail), e: e + '0'.repeat(seed.dates.length) });
   }
-  const gs = P.X['.SPX'] || {}, fs = seed.spx[0] > 0 && gs[d0] > 0 ? seed.spx[0] / gs[d0] : 1;
+  const fs = seed.spx[0] > 0 && gs[d0] > 0 ? seed.spx[0] / gs[d0] : 1;
   return Object.assign({}, seed, { dates: hd.concat(seed.dates), spx: hd.map((d) => (gs[d] > 0 ? +(gs[d] * fs).toFixed(2) : null)).concat(seed.spx), syms });
 }
 export function longBonds(bondsHist, P) {

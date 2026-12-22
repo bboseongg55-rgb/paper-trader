@@ -9,6 +9,7 @@
 import fs from 'node:fs';
 import * as S from './sources.mjs';
 import { EARLY_CLOSE, etParts, isTradingDay } from './nyse.mjs';
+import { splitRatio } from './record.mjs';
 
 const FORCE = process.argv.includes('--force');
 const BAD_NAME = /warrant|\bunits?\b|\bright(s)?\b|preferred|pfd|depositary shares representing|notes due|debenture|subordinated|trust preferred|% /i;
@@ -176,7 +177,9 @@ const rows = {};
 for (const s of want) {
   const v = freshQ.get(s);
   if (!v || capOf(s) == null && !held.includes(s)) continue;
-  const lc = lastClose(s), pc = lc > 0 ? lc : v.prev;   // our own last close first: some sources roll 'previous close' after the bell
+  // our own last close first: some sources roll 'previous close' after the bell. On a split day the source's is already on
+  // the new scale: the change is measured from it, and the engine then sees the split at once
+  const lc = lastClose(s), pc = lc > 0 && !splitRatio(lc, v.prev) ? lc : v.prev;
   rows[s] = [r2(v.px), pc > 0 ? Math.round((v.px / pc - 1) * 10000) / 100 : null, capOf(s)];
 }
 const final = now.hm >= finalFrom && Object.keys(rows).length >= 300;   // a closing row needs the whole list, else retry next run

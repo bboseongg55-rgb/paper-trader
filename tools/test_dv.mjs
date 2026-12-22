@@ -1,6 +1,8 @@
 // Checks for the disparity-split method (dv) and everything it needs (node tools/test_dv.mjs). No network, no writes.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import { falseDays, repairSplits, thinDays, splitRatio } from './record.mjs';
+import { ratios, mvolOf, missingDays } from './mvol.mjs';
 const require = createRequire(import.meta.url);
 const E = require('../engine.js');
 const tests = [];
@@ -95,6 +97,63 @@ test('nothing is bought while the market is open or on a brake day', () => {
   assert.ok(E.METHODS.includes('dv'));
   assert.equal(E.simulate(D, base(D, { to: 280, tilt: () => zero })).open.length, 0);
   D.prov = { t: 270, time: '11:00' }; assert.equal(E.simulate(D, base(D, { to: 270 })).open.length, 0);
+});
+
+// ── the long record (tools/record.mjs)
+test('a day on which only a few names have a price is not a session', () => {
+  const d = days(80), n = d.map((_, t) => 600 + t); n[30] = 18; n[55] = 1;
+  assert.deepEqual([...falseDays(d, n)], [d[30], d[55]]);
+});
+test('a halving on ordinary volume is a split the source missed; on heavy volume, or on a wild market day, it is real', () => {
+  const c = Array.from({ length: 120 }, (_, t) => (t < 80 ? 100 : 50)), v = c.map(() => 1000), ix = c.map(() => 0.001);
+  assert.deepEqual(repairSplits(c, v, ix).c, c.map(() => 50));
+  const v2 = v.slice(); v2[80] = 5000; assert.deepEqual(repairSplits(c, v2, ix).c, c);
+  const ix2 = ix.slice(); ix2[80] = -0.05; assert.deepEqual(repairSplits(c, v, ix2).c, c);
+  const v3 = v.slice(); v3[80] = null; assert.deepEqual(repairSplits(c, v3, ix).c, c, 'no volume: nothing to judge by');
+  const g = c.map((x) => x); g[40] = null; assert.equal(repairSplits(g, v, ix).c[40], null);
+});
+test('a ticker that trades under $15 million a day is another company, an unknown one is left out unless the book holds it', () => {
+  const c = Array(150).fill(20), big = Array(150).fill(3000), small = Array(150).fill(200), none = Array(150).fill(null);
+  assert.equal(thinDays(c, big, false)[140], 0); assert.equal(thinDays(c, small, true)[140], 1);
+  assert.equal(thinDays(c, none, false)[140], 1); assert.equal(thinDays(c, none, true)[140], 0);
+});
+// ── splits in the live prices
+const liveDays = (rows) => { const D = days(6 + rows.length, '2026-11-02'), m = market({ T: 6, n: 60 }); m.seed.dates = D.slice(0, 6); m.seed.syms[0].c.fill(rows[0].S0[0]); for (const r of rows) for (const x of m.seed.syms) if (!(x.s in r)) r[x.s] = [x.c[5], 0, 50]; return { seed: m.seed, live: { days: rows.map((r, k) => ({ date: D[6 + k], spx: 5000, rows: r, final: true })) } }; };
+test('a 10:1 split is read as one although the price moved 4% and the list showed a wrong value that day', () => {
+  const o = liveDays([{ S0: [762.54, -1.8, 110] }, { S0: [79.49, -89.58, 967] }, { S0: [87.81, 10.47, 101] }]), D = E.prepare(o.seed, o.live, {}, {}), c = D.S[0].c;
+  near(c[6], 76.254, 1e-6); near(c[7], 79.49, 1e-9); assert.equal(D.splits.length, 1);
+});
+test('a real halving, whose company is worth half the next day, stays a loss', () => {
+  const o = liveDays([{ S0: [100, 0, 40] }, { S0: [50, -50, 40] }, { S0: [52, 4, 21] }]), D = E.prepare(o.seed, o.live, {}, {});
+  assert.deepEqual(Array.from(D.S[0].c.slice(6)), [100, 50, 52]); assert.equal(D.splits.length, 0);
+});
+test('on the day itself nobody can tell yet: that close waits, so a held stock is not sold on it', () => {
+  const o = liveDays([{ S0: [762.54, -1.8, 110] }, { S0: [79.49, -89.58, 110] }]), D = E.prepare(o.seed, o.live, {}, {});
+  assert.ok(Number.isNaN(D.S[0].c[7])); assert.equal(D.S[0].e[7], 0); assert.equal(D.S[0].f[7], 762.54);
+});
+test('a stock that comes back 44% higher after two weeks without a price did not split 2:3', () => {
+  const o = liveDays([{ S0: [14.15, 0.5, 22] }].concat(Array.from({ length: 9 }, () => ({ S0: null })), [{ S0: [23.4, 14.65, 26] }, { S0: [23.9, 2.1, 26] }]));
+  for (const d of o.live.days) if (!d.rows.S0) delete d.rows.S0;
+  const D = E.prepare(o.seed, o.live, {}, {}); assert.equal(D.splits.length, 0); assert.equal(D.S[0].c[6], 14.15);
+});
+test("the source's own previous close gives a split away on the day", () => {
+  near(splitRatio(762.54, 76.25), 0.1, 1e-12); near(splitRatio(20, 100), 5, 1e-12);
+  assert.equal(splitRatio(100, 99), null); assert.equal(splitRatio(100, 80), null); assert.equal(splitRatio(100, null), null);
+});
+
+// ── the market's volume (tools/mvol.mjs)
+test('the market volume is the median of each stock against its own last sixty days', () => {
+  const d = days(100), mk = (k) => d.map((_, t) => (t === 90 ? 1000 * k : t % 2 ? 900 : 1100)), vol = {};
+  for (let i = 0; i < 61; i++) vol['A' + i] = mk(1 + i / 30);                  // the middle one trades twice its usual
+  vol.NEW = d.map((_, t) => (t >= 60 ? 1e6 : null)); vol.OUT = d.map(() => 1e9);
+  const r = ratios(d, vol, (s) => s !== 'OUT');
+  near(r[d[90]], 2, 0.05); near(r[d[89]], 0.9, 0.11); assert.equal(r[d[30]], undefined, 'under forty days of record');
+  assert.equal(Object.keys(ratios(d, Object.fromEntries(Object.entries(vol).slice(0, 40)), () => true)).length, 0, 'under fifty stocks');
+});
+test('days line up by date, and only closed days the file does not have are asked for', () => {
+  const f = { d: { '2026-12-17': 1.2, '2026-12-18': 2.1 } };
+  assert.deepEqual(mvolOf(f)(['2026-12-16', '2026-12-17', '2026-12-18', '2026-12-21']), [null, 1.2, 2.1, null]);
+  assert.deepEqual(missingDays(f, ['2026-12-16', '2026-12-17', '2026-12-18', '2026-12-21', '2026-12-22'], '2026-12-22'), ['2026-12-21'], 'after the first day on file and before today');
 });
 
 let bad = 0;
