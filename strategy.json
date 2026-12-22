@@ -1,10 +1,12 @@
 {
-  "v": 1,
-  "name": "확정 매매기법 v1",
-  "locked": "2026-12-21",
+  "v": 2,
+  "name": "이격 분해 매매법",
+  "only": true,
+  "locked": "2026-12-22",
   "reviewAfter": "2027-03-31",
-  "why": "통과한 방법을 계속 넣고 빼는 방식을 2014~2026년에 해마다 그때까지의 자료만으로 되풀이하면 연 5.0%·샤프 0.38(리밸런싱 날짜 7가지의 중앙값)로, 두 방법만 고정했을 때(연 9.4%·0.68)와 S&P 500(연 10.9%·0.61)보다 나빴습니다. 그래서 방법을 적은 수로 고정하고 분기에 한 번만 검토합니다.",
-  "allow": { "stock": ["mo", "ea"], "deriv": ["cta", "curve", "basis"], "crypto": ["basis"] },
+  "why": "200일 이격도를 시장 거래량으로 나눠, 조용한 날 지수보다 강했고 거래량이 터진 날 과하게 밀린 대형주 15종목을 삽니다. 2010~2018년만 보고 규칙을 정한 뒤 2019~2026년으로 시험했습니다(교체 날짜 21가지 평균): 시험 구간 연 10.3%·샤프 0.75·최대 낙폭 28%, 같은 기간 S&P 500은 연 14.5%·0.79·34%. 전체 기간은 연 12.0%·0.86·28% 대 12.4%·0.76·34%입니다.",
+  "allow": { "stock": ["dv"], "deriv": [], "crypto": [] },
   "cfg": { "lev": 1, "brakes": "emergency", "hedge": false, "earnFilter": false, "earnGuard": false, "journal": false },
-  "suspend": { "liveMinTrades": 30, "liveT": -2 }
+  "suspend": { "liveMinTrades": 30, "liveT": -2 },
+  "before": "data/archive/strategy_v1.json"
 }

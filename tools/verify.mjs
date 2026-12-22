@@ -20,7 +20,7 @@ const readJSON = (f, d) => { try { return JSON.parse(fs.readFileSync(ROOT + f, '
 const gz = (f) => JSON.parse(zlib.gunzipSync(fs.readFileSync(ROOT + f)));
 const r3 = (v) => Math.round(v * 1000) / 1000;
 
-export const VERSION = 7;   // 2: the long record (2009 on) when data/hist has it; 3: earnings reports (the ea method, the pullback filter, the guard): 5: the trade journal; 6: the anomaly baskets (hi, lv, rv); 7: pinned prices are not bought, the trend futures hold 3 (as the account does)
+export const VERSION = 8;   // 8: the disparity split (dv), the record put right (tools/record.mjs), and with a lock that says `only` just its own methods; 2: the long record (2009 on) when data/hist has it; 3: earnings reports (the ea method, the pullback filter, the guard): 5: the trade journal; 6: the anomaly baskets (hi, lv, rv); 7: pinned prices are not bought, the trend futures hold 3 (as the account does)
 export const RULE = '30건 이상(전반·후반 각 10건 이상), 수수료·슬리피지를 뺀 평균 R과 손익이 전체·전반·후반 모두 0보다 큼';
 function stat(xs) {
   const n = xs.length, m = n ? xs.reduce((a, x) => a + x.R, 0) / n : 0, sd = n > 1 ? Math.sqrt(xs.reduce((a, x) => a + (x.R - m) ** 2, 0) / (n - 1)) : 0;
@@ -142,18 +142,18 @@ export function longMS(MS, P) {
 }
 
 // ── 1. the stock and bond book (engine.js): each method alone, fixed rules, no account brakes
-export function stockChecks(E, D, toI) {
+export function stockChecks(E, D, toI, only) {   // only: just these methods
   const from = 210, to = toI != null ? toI : D.dates.length - 1, a = D.dates[from], b = D.dates[to], out = [];
   const base = { from, to, capital: 1000000, params: E.DEFAULTS, adaptive: false, log: false, force: { lev: 1, regimeLevel: 0, shortAny: 1 }, hedgeFlex: 1, chart: 1, chartExit: 0, asym: 1, mom: 1 };
-  const NAMES = { bo: ['신고가 돌파', 'breakout'], pb: ['추세 눌림목(RSI 2 과매도)', 'meanrev'], dt: ['당일 단타', 'breakout'], bd: ['채권 추세', 'trend'], sb: ['하락 돌파 공매도', 'breakout'], ch: ['차트 저항 돌파', 'breakout'], cs: ['차트 지지 이탈 공매도', 'breakout'], mo: ['모멘텀(12-1개월)', 'momentum'], ea: ['실적 서프라이즈 추세(발표 뒤 63거래일)', 'event'], hi: ['52주 고점 근접(George·Hwang 2004)', 'momentum'], lv: ['저변동성(Ang 외 2006)', 'lowvol'], rv: ['단기 반전 5일(Jegadeesh 1990)', 'meanrev'] };
-  for (const k of Object.keys(NAMES)) {
+  const NAMES = { bo: ['신고가 돌파', 'breakout'], pb: ['추세 눌림목(RSI 2 과매도)', 'meanrev'], dt: ['당일 단타', 'breakout'], bd: ['채권 추세', 'trend'], sb: ['하락 돌파 공매도', 'breakout'], ch: ['차트 저항 돌파', 'breakout'], cs: ['차트 지지 이탈 공매도', 'breakout'], mo: ['모멘텀(12-1개월)', 'momentum'], ea: ['실적 서프라이즈 추세(발표 뒤 63거래일)', 'event'], hi: ['52주 고점 근접(George·Hwang 2004)', 'momentum'], lv: ['저변동성(Ang 외 2006)', 'lowvol'], rv: ['단기 반전 5일(Jegadeesh 1990)', 'meanrev'], dv: ['이격 분해: 200일 이격도를 시장 거래량으로 나눔', 'disparity'] };
+  for (const k of only || Object.keys(NAMES)) {
     const r = E.simulate(D, Object.assign({}, base, { only: k, brakes: false }));
     const tr = (r.trades || []).filter((x) => x.pb === k && Number.isFinite(x.R)).map((x) => ({ at: x.exitDate, R: x.R, pnl: x.pnl }));
     out.push(item(k, 'stock', NAMES[k][0], NAMES[k][1], `${a}~${b} 일봉, ${D.S.length}종목${a < '2024' ? '(2024년 전에는 그때 S&P 500에 들어 있던 종목만 매수)' : ''}`, judge(tr, a, b)));
   }
   // (owner 2026-12-07) two more chart buys, run as the chart method with another trigger: the pullback after a resistance
   // break, and the break of a two-year resistance
-  for (const [k, mode, name] of [['rt', 'retest', '저항선 돌파 뒤 눌림목'], ['lt', 'long', '장기(2년) 저항선 돌파']]) {
+  for (const [k, mode, name] of only ? [] : [['rt', 'retest', '저항선 돌파 뒤 눌림목'], ['lt', 'long', '장기(2년) 저항선 돌파']]) {
     const r = E.simulate(D, Object.assign({}, base, { only: 'ch', chartMode: mode, brakes: false }));
     const tr = (r.trades || []).filter((x) => x.pb === 'ch' && Number.isFinite(x.R)).map((x) => ({ at: x.exitDate, R: x.R, pnl: x.pnl }));
     out.push(item(k, 'stock', name, 'breakout', `${a}~${b} 일봉, ${D.S.length}종목`, judge(tr, a, b)));
@@ -161,14 +161,16 @@ export function stockChecks(E, D, toI) {
   return out;
 }
 // the verified stock methods together: does an overlay help in both halves? (Sharpe ratio of the daily account value)
-export function stockOverlays(E, D, allow, toI) {
+// `fixed`: a locked book's settings; it is then only measured beside the index, nothing is tried out
+export function stockOverlays(E, D, allow, toI, fixed) {
   const from = 210, to = toI != null ? toI : D.dates.length - 1, midI = Math.floor((from + to) / 2);
-  const met = (eq) => { const r = eq.slice(1).map((v, i) => v / eq[i] - 1), m = r.reduce((x, y) => x + y, 0) / r.length, sd = Math.sqrt(r.reduce((x, y) => x + (y - m) ** 2, 0) / (r.length - 1)); let pk = -Infinity, dd = 0; for (const v of eq) { pk = Math.max(pk, v); dd = Math.max(dd, 1 - v / pk); } return { ret: r3(eq[eq.length - 1] / eq[0] - 1), mdd: r3(dd), sharpe: sd > 0 ? Math.round((m / sd) * Math.sqrt(252) * 100) / 100 : 0 }; };
+  const met = (eq) => { const r = eq.slice(1).map((v, i) => v / eq[i] - 1), m = r.reduce((x, y) => x + y, 0) / r.length, sd = Math.sqrt(r.reduce((x, y) => x + (y - m) ** 2, 0) / (r.length - 1)); let pk = -Infinity, dd = 0; for (const v of eq) { pk = Math.max(pk, v); dd = Math.max(dd, 1 - v / pk); } return { ret: r3(eq[eq.length - 1] / eq[0] - 1), cagr: r3(Math.pow(eq[eq.length - 1] / eq[0], 252 / (eq.length - 1)) - 1), mdd: r3(dd), sharpe: sd > 0 ? Math.round((m / sd) * Math.sqrt(252) * 100) / 100 : 0 }; };
   const run = (o) => {
     const r = E.simulate(D, Object.assign({ from, to, capital: 1000000, params: E.DEFAULTS, adaptive: false, log: false, hedgeFlex: 1, chart: 1, chartExit: 0, asym: 1, mom: 1 }, o));
     const eq = r.equity.map((e) => e.eq), k = r.equity.findIndex((e) => e.date >= D.dates[midI]), bench = r.equity.map((e) => e.bench);
     return { all: met(eq), h1: met(eq.slice(0, k + 1)), h2: met(eq.slice(k)), bench: { all: met(bench), h1: met(bench.slice(0, k + 1)), h2: met(bench.slice(k)) } };
   };
+  if (fixed) return { cfg: fixed, tests: [{ k: 'base', name: '확정된 방법으로 매매한 계좌', res: run({ allow, brakes: fixed.brakes, force: { lev: fixed.lev, regimeLevel: 0, shortAny: 1 } }), keep: true }], keep: allow, drops: [], window: `${D.dates[from]}~${D.dates[to]}`, split: D.dates[midI] };
   const cfg = { lev: 1, brakes: 'emergency', hedge: false };
   if (!allow.length) return { cfg, tests: [], keep: [] };
   const F1 = { lev: 1, regimeLevel: 0, shortAny: 1 };
@@ -390,8 +392,10 @@ export function applyLock(ver, S, live) {
 export function rpOf(MS) {
   return (dates) => { const y = MS.US1M || {}, ks = Object.keys(y).sort(); let j = 0, last = null; return dates.map((d) => { while (j < ks.length && ks[j] <= d) last = y[ks[j++]]; return last == null ? null : Math.max(0, last - 0.25) / 100; }); };
 }
+const CASH = { k: 'rp', book: 'all', name: '현금 RP(1개월 국채 금리 − 0.25%p)', family: 'carry', data: '매일 정산', pass: true, why: '원금 손실 위험이 없는 이자', riskFree: true };
 export function run(o) {
-  const E = o.E, Dv = o.Dv, C = o.C, prev = readJSON('data/verify.json', null), t0 = Date.now();
+  const E = o.E, Dv = o.Dv, C = o.C, t0 = Date.now(), lock = o.lock || null, only = lock && lock.only ? lock.allow : null;   // only: the locked methods and nothing else (owner 2026-12-21: "다른매매법 다 없애고")
+  const prev = readJSON('data/verify.json', null);
   // the long record when it is there (else the book's own two years)
   const P = o.seed && o.Bonds ? longParts() : null;
   let D = o.D, MS = o.MS, to = o.to, span = 'book';
@@ -400,12 +404,20 @@ export function run(o) {
     span = 'futures';   // the futures and coins on the long record, the stocks still on the book's two years
     if (P.stocks) {
       const LB = longBonds(o.bondsHist, P);
-      D = E.prepare(longSeed(o.seed, P), o.L, {}, { instruments: (dates) => o.Bonds.build(LB, o.L.days, dates), rp: rpOf(MS), earn: o.earn || earnData() });
+      D = E.prepare(longSeed(o.seed, P), o.L, {}, { instruments: (dates) => o.Bonds.build(LB, o.L.days, dates), rp: rpOf(MS), earn: o.earn || earnData(), mvol: mvolOf(readJSON('data/mvol.json', null)) });
       to = o.lastFinal ? D.dates.lastIndexOf(o.lastFinal) : D.dates.length - 1; if (to < 0) to = D.dates.length - 1;
       span = 'long';
     }
   }
   const items = [];
+  if (to == null) to = D.dates.length - 1;
+  if (only) {
+    items.push(...stockChecks(E, D, to, only.stock));
+    const ov = stockOverlays(E, D, only.stock, to, lock.cfg);
+    items.push(CASH);
+    return { v: VERSION, lockV: lock.v, built: new Date().toISOString(), rule: RULE, span, longKey: longKey(), ms: Date.now() - t0, cfg: lock.cfg, overlays: ov, items, cryptoKey: null,
+      allow: { stock: items.filter((x) => x.book === 'stock' && x.pass).map((x) => x.k), deriv: [], crypto: [] } };
+  }
   items.push(...stockChecks(E, D, to));
   const passStock = items.filter((x) => x.book === 'stock' && x.pass).map((x) => x.k);
   const ov = stockOverlays(E, D, passStock, to), allowStock = ov.keep || [];
@@ -419,7 +431,7 @@ export function run(o) {
   items.push(...cryptoChecks(C, prev));
   items.push(untested('opt', 'deriv', '옵션(풋·콜 스프레드, 커버드콜, 현금 담보 풋, 옵션 매수)', 'carry', '과거 옵션 호가 자료가 없어 백테스트 불가(모형 가격만으로는 검증으로 보지 않음)'));
   items.push(untested('els', 'deriv', 'ELS(지수 연계 증권)', 'carry', '6개월마다 관찰하는 상품이라 2년 자료로는 표본 부족'));
-  items.push({ k: 'rp', book: 'all', name: '현금 RP(1개월 국채 금리 − 0.25%p)', family: 'carry', data: '매일 정산', pass: true, why: '원금 손실 위험이 없는 이자', riskFree: true });
+  items.push(CASH);
   const allow = {
     stock: allowStock.concat(ov.cfg.hedge ? ['hedge'] : []),
     deriv: items.filter((x) => x.book === 'deriv' && x.pass).map((x) => x.k),
@@ -427,7 +439,7 @@ export function run(o) {
   };
   // the basis trade has its spot leg in the coin part
   if (allow.deriv.includes('basis')) allow.crypto.push('basis');
-  const out = { v: VERSION, built: new Date().toISOString(), rule: RULE, span, longKey: longKey(), ms: Date.now() - t0, cfg: ov.cfg, overlays: ov, allow, items, cryptoKey: (items.find((x) => x.cryptoKey) || {}).cryptoKey || null };
+  const out = { v: VERSION, lockV: lock ? lock.v : null, built: new Date().toISOString(), rule: RULE, span, longKey: longKey(), ms: Date.now() - t0, cfg: ov.cfg, overlays: ov, allow, items, cryptoKey: (items.find((x) => x.cryptoKey) || {}).cryptoKey || null };
   return out;
 }
 // by hand: node tools/verify.mjs
@@ -438,8 +450,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   const rpFor = (dates) => { const y = MS.US1M || {}, ks = Object.keys(y).sort(); let j = 0, last = null; return dates.map((d) => { while (j < ks.length && ks[j] <= d) last = y[ks[j++]]; return last == null ? null : Math.max(0, last - 0.25) / 100; }); };
   const L = Object.assign({}, live, { days: (live.days || []).filter((d) => d.final !== false) });
   const earn = earnData();
-  const D = E.prepare(seed, L, {}, { instruments: bondsHist ? (dates) => Bonds.build(bondsHist, L.days, dates) : null, rp: rpFor, earn });
-  const out = run({ E, D, MS, Dv, C, seed, L, Bonds, bondsHist, earn });
+  const D = E.prepare(seed, L, {}, { instruments: bondsHist ? (dates) => Bonds.build(bondsHist, L.days, dates) : null, rp: rpFor, earn, mvol: mvolOf(readJSON('data/mvol.json', null)) }), lock = readJSON('strategy.json', null);
+  const out = applyLock(run({ E, D, MS, Dv, C, seed, L, Bonds, bondsHist, earn, lock }), lock, liveStats(((readJSON('data/book.json', null) || {}).hist || {}).trades));
   fs.writeFileSync(ROOT + 'data/verify.json', JSON.stringify(out, null, 1) + '\n');
   for (const x of out.items) console.log(x.pass ? 'PASS' : 'fail', x.k.padEnd(14), x.all ? `n ${x.all.n} R ${x.all.avgR} $${x.all.pnl} | ${x.why}` : x.why);
   console.log('allow', JSON.stringify(out.allow), 'cfg', JSON.stringify(out.cfg), 'sec', Math.round(out.ms / 1000));

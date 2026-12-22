@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { falseDays, repairSplits, thinDays, splitRatio } from './record.mjs';
 import { ratios, mvolOf, missingDays } from './mvol.mjs';
+import * as Verify from './verify.mjs';
+import fs from 'node:fs';
 const require = createRequire(import.meta.url);
 const E = require('../engine.js');
 const tests = [];
@@ -64,6 +66,10 @@ test('the first close buys at most 15, sized by the swing, with the stop six swi
     assert.equal(p.pb, 'dv'); assert.ok(top.includes(p.sym), 'inside the top 30');
     near((p.qty * p.entry) / 1e6, w, 0.0005, 'weight'); near(p.stop, p.entry - 6 * v * (p.entry / 1.001), 0.02, 'stop');
   }
+});
+test('checked alone it trades at its full size, as the account does', () => {
+  const m = market(), D = prep(m), size = (o) => E.simulate(D, Object.assign(base(D, { to: 270 }), o)).open.map((p) => p.sym + p.qty).join();
+  assert.equal(size({ allow: undefined, only: 'dv', brakes: false }), size({}));
 });
 test('at most four of one sector', () => {
   const m = market({ secs: 5 }), D = prep(m), r = E.simulate(D, base(D, { to: 270 })), n = {};
@@ -154,6 +160,22 @@ test('days line up by date, and only closed days the file does not have are aske
   const f = { d: { '2026-12-17': 1.2, '2026-12-18': 2.1 } };
   assert.deepEqual(mvolOf(f)(['2026-12-16', '2026-12-17', '2026-12-18', '2026-12-21']), [null, 1.2, 2.1, null]);
   assert.deepEqual(missingDays(f, ['2026-12-16', '2026-12-17', '2026-12-18', '2026-12-21', '2026-12-22'], '2026-12-22'), ['2026-12-21'], 'after the first day on file and before today');
+});
+
+// ── the checks and the locked method (strategy.json v2)
+const LOCK2 = JSON.parse(fs.readFileSync(new URL('../strategy.json', import.meta.url), 'utf8'));
+test('with the method alone in the lock, only it is checked and only it may trade', () => {
+  const m = market({ T: 900, vol: 0.02, seed: 3 }), D = prep(m), v = Verify.run({ E, D, MS: {}, lock: LOCK2 });
+  assert.deepEqual(v.items.map((x) => x.k), ['dv', 'rp']); assert.equal(v.lockV, LOCK2.v);
+  const x = v.items[0]; assert.ok(x.all.n >= 30 && x.name.includes('이격 분해'), `${x.all.n} trades`);
+  const y = Object.assign({}, x, { pass: true, all: { n: 500, avgR: 0.3, t: 3, pnl: 9 } }), L = Verify.applyLock(Object.assign({}, v, { items: [y, v.items[1]] }), LOCK2, {});
+  assert.deepEqual(L.allow, { stock: ['dv'], deriv: [], crypto: [] }); assert.equal(L.cfg.brakes, 'emergency'); assert.equal(L.cfg.lev, 1); assert.equal(L.lock.name, LOCK2.name);
+  const w = Verify.applyLock(Object.assign({}, v, { items: [Object.assign({}, y, { all: { n: 500, avgR: -0.01, t: 0, pnl: -9 } }), v.items[1]] }), LOCK2, {});
+  assert.deepEqual(w.allow.stock, [], 'its whole record turned to a loss: no new trades');
+});
+test('the whole book is measured beside the index, in both halves', () => {
+  const m = market({ T: 900, seed: 3 }), D = prep(m), b = Verify.run({ E, D, MS: {}, lock: LOCK2 }).overlays.tests[0];
+  assert.equal(b.k, 'base'); for (const k of ['all', 'h1', 'h2']) { assert.ok(Number.isFinite(b.res[k].sharpe)); assert.ok(Number.isFinite(b.res.bench[k].ret)); }
 });
 
 let bad = 0;

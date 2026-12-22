@@ -7,7 +7,7 @@ import { sessionLate } from './session_watch.mjs';
 import { applyLock, liveStats } from './verify.mjs';
 const require = createRequire(import.meta.url);
 const E = require('../engine.js'), Dv = require('../deriv.js');
-const LOCK = JSON.parse(fs.readFileSync(new URL('../strategy.json', import.meta.url), 'utf8'));
+const LOCK = JSON.parse(fs.readFileSync(new URL('../data/archive/strategy_v1.json', import.meta.url), 'utf8'));   // the first lock: several methods in three parts
 const at = (s) => new Date(s);
 // 1. the session watch
 assert.ok(sessionLate({ now: at('2026-12-21T15:00:00Z'), snaps: null }), 'Monday 10:00, no sample: start');
