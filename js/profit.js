@@ -194,10 +194,10 @@ function renderProfit() {
   // by the strategy checks (owner 2026-11-26: only what a backtest proved trades)
   const VI = S.alloc && S.alloc.cio && S.alloc.cio.mode === 'verified' ? S.alloc.cio.items : null;
   const vOn = (k) => !!(VI && VI.some((x) => x.on && (x.k === k || (k === 'c_scalp' && /^c_scalp:/.test(x.k)))));
-  const vTag = (k) => (!VI ? matTag(k) : vOn(k) ? '<span class="tag ok">검증 통과</span>' : '<span class="tag">쉼</span>');
+  const vTag = (k) => (!VI ? matTag(k) : vOn(k) ? `<span class="tag ok">${soloLock() ? '매매 중' : '검증 통과'}</span>` : `<span class="tag">${soloLock() ? '정리됨' : '쉼'}</span>`);
   const li = (nm, k, pnl, stat) => `<li><span class="name">${nm} ${vTag(k)}</span><span class="pnl ${cls(pnl)}">${sgnUsd(pnl)}</span><span class="stat">${stat}</span></li>`;
   const rowsM = [];
-  for (const k of ['mo', 'pb', 'ea', 'rt', 'lt', 'bd', 'bo', 'dt', 'ch', 'cs']) {
+  for (const k of ['dv', 'mo', 'pb', 'ea', 'rt', 'lt', 'bd', 'bo', 'dt', 'ch', 'cs']) {
     const b = bp[k] || { n: 0, wins: 0, pnl: 0 }, held = (S.account.open || []).filter((p) => p.pb === k), open = held.reduce((t, p) => t + (p.pnl || 0), 0);
     if (!(VI ? vOn(k) : true) && !b.n && !held.length) continue;
     rowsM.push(li(PB_LONG[k] || k, k, b.pnl + open, `매도 ${b.n}건${b.n ? ` · 승률 ${Math.round((b.wins / b.n) * 100)}%` : ''}${held.length ? ` · 보유 ${held.length}종목(평가 ${sgnUsd(open)})` : ''}`));
@@ -228,7 +228,7 @@ function renderProfit() {
     if (!vOn(vk) && !x.n) continue;
     rowsM.push(li(nm, vk, x.pnl, `${x.n}건 · 수수료 ${usd(x.fees)}`));
   }
-  h += `<div class="band"></div><h2>방법별 수익</h2><p class="sumline" style="padding-top:2px">계좌를 새로 시작한 뒤의 손익입니다. 검증을 통과한 방법만 매매합니다.</p><ul class="mix">` + rowsM.join('') + '</ul>';
+  h += `<div class="band"></div><h2>방법별 수익</h2><p class="sumline" style="padding-top:2px">계좌를 새로 시작한 뒤의 손익입니다. ${soloLock() ? `${esc(soloLock().name)}만 매매하고, 나머지는 지난 기록입니다.` : '검증을 통과한 방법만 매매합니다.'}</p><ul class="mix">` + rowsM.join('') + '</ul>';
   h += metricsHTML(rowsC);
   h += `<div class="band"></div><h2>주식·채권 매매 성적</h2>`;
   h += kv([

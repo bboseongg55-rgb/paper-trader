@@ -1510,7 +1510,7 @@
             if (qty < 1 || qty * fill < FIXED.minValue * eq) { sig.why = '현금 부족'; continue; }
             const feeIn = catFee(qty);
             cash -= qty * fill + feeIn;
-            const why = `이격 분해 ${j + 1}위(${lst.length}종목 중): 지수 영향을 뺀 200일 이격도가 조용한 날 ${pctS(r.q)}, 시장 거래량이 터진 날 ${pctS(r.z)} · 200일선 대비 ${pctS(r.dis)}`;
+            const why = `이격 분해 ${j + 1}위(${lst.length}종목 중): 지수 영향을 뺀 200일 이격도가 조용한 날 ${pctS(Math.exp(r.q) - 1)}, 시장 거래량이 터진 날 ${pctS(Math.exp(r.z) - 1)} · 200일선 대비 ${pctS(r.dis)}`;
             positions.push({ id: ++idSeq, i: r.i, pb: 'dv', t0: t, et: (D.times && D.times[t]) || null, fill, qty, stop, stop0: stop, R1: fill - stop, atr, maxC: c, mfeR: 0, miss: 0, feeIn, why, ctx: ctxAt(t), f: jFeat(r.i, t) });
             sig.taken = true; sig.qty = qty; sig.stop = round(stop, 2);
             held.add(r.i); any.add(r.i);

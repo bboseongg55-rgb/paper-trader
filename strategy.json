@@ -4,9 +4,77 @@
   "only": true,
   "locked": "2026-12-22",
   "reviewAfter": "2027-03-31",
-  "why": "200일 이격도를 시장 거래량으로 나눠, 조용한 날 지수보다 강했고 거래량이 터진 날 과하게 밀린 대형주 15종목을 삽니다. 2010~2018년만 보고 규칙을 정한 뒤 2019~2026년으로 시험했습니다(교체 날짜 21가지 평균): 시험 구간 연 10.3%·샤프 0.75·최대 낙폭 28%, 같은 기간 S&P 500은 연 14.5%·0.79·34%. 전체 기간은 연 12.0%·0.86·28% 대 12.4%·0.76·34%입니다.",
-  "allow": { "stock": ["dv"], "deriv": [], "crypto": [] },
-  "cfg": { "lev": 1, "brakes": "emergency", "hedge": false, "earnFilter": false, "earnGuard": false, "journal": false },
-  "suspend": { "liveMinTrades": 30, "liveT": -2 },
+  "why": "200일 이격도를 시장 거래량으로 나눠, 조용한 날 지수보다 강했고 거래량이 터진 날 과하게 밀린 대형주 15종목을 삽니다.",
+  "record": {
+    "how": "교체 날짜 21가지의 평균, 수수료·미끄러짐 포함, 배당 제외",
+    "rows": [
+      {
+        "name": "규칙을 정한 구간",
+        "span": "2010~2018",
+        "me": {
+          "cagr": 0.135,
+          "sharpe": 0.96,
+          "mdd": 0.196
+        },
+        "spx": {
+          "cagr": 0.104,
+          "sharpe": 0.75,
+          "mdd": 0.198
+        }
+      },
+      {
+        "name": "시험 구간",
+        "span": "2019~2026",
+        "me": {
+          "cagr": 0.103,
+          "sharpe": 0.75,
+          "mdd": 0.276
+        },
+        "spx": {
+          "cagr": 0.145,
+          "sharpe": 0.79,
+          "mdd": 0.339
+        }
+      },
+      {
+        "name": "전체",
+        "span": "2010~2026",
+        "me": {
+          "cagr": 0.12,
+          "sharpe": 0.86,
+          "mdd": 0.276
+        },
+        "spx": {
+          "cagr": 0.124,
+          "sharpe": 0.76,
+          "mdd": 0.339
+        }
+      }
+    ]
+  },
+  "notes": [
+    "시험 구간(2019~2026)에서는 S&P 500보다 덜 벌었습니다. 대신 가장 크게 내려간 폭이 작았습니다.",
+    "점수가 높은 종목이 더 오르는 관계는 규칙을 정한 구간에서만 뚜렷했고 시험 구간에서는 확인되지 않았습니다. 앞으로 지수를 이긴다는 보장은 없습니다.",
+    "상장폐지된 종목 일부는 시세가 없어 실제보다 좋게 나왔을 수 있습니다(확인필요)."
+  ],
+  "allow": {
+    "stock": [
+      "dv"
+    ],
+    "deriv": [],
+    "crypto": []
+  },
+  "cfg": {
+    "lev": 1,
+    "brakes": "emergency",
+    "hedge": false,
+    "earnFilter": false,
+    "earnGuard": false,
+    "journal": false
+  },
+  "suspend": {
+    "liveMinTrades": 30,
+    "liveT": -2
+  },
   "before": "data/archive/strategy_v1.json"
 }

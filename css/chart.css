@@ -155,3 +155,40 @@ body.on-chart .top { display: none; }
   #toasts { left: auto; right: 20px; justify-items: end; }
 }
 @media (hover: hover) and (pointer: fine) { #v-chart .sy:hover, #v-chart .tr:hover, #v-chart .cbar button:hover:not(:disabled) { background: var(--raise); } }
+
+/* ── the locked method's screen (js/method.js) */
+:root { --quiet: #3b8cf0; --loud: #ef7a3a; }
+.mt-h { margin: 26px 16px 0; font-size: 17px; font-weight: 700; } .mt-h span { font-size: 14px; font-weight: 500; }
+.mt-lead { margin: 2px 16px 0; font-size: 16px; line-height: 1.6; color: var(--sub); word-break: keep-all; }
+.mt-now { margin: 6px 16px 0; font-size: 18px; font-variant-numeric: tabular-nums; }
+.mv { display: block; width: calc(100% - 32px); max-width: 560px; margin: 8px 16px 0; touch-action: pan-y; }
+.mv .calm { fill: var(--tag); } .mv .loud { fill: var(--loud); } .mv .hit { fill: transparent; }
+.mv .grid line { stroke: var(--line); stroke-width: 1; } .mv text { font-size: 11px; fill: var(--muted); }
+.mt-note { margin: 8px 16px 0; font-size: 14px; line-height: 1.6; color: var(--muted); word-break: keep-all; }
+.mt-note .ok { color: var(--ok); } .mt-note .warn { color: var(--warn); }
+.mt-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 10px 16px 0; font-size: 14px; color: var(--sub); }
+.mt-key i, .mt-rank .vl i { display: inline-block; width: 14px; height: 6px; margin-right: 6px; border-radius: 2px; vertical-align: middle; } .mt-rank .vl i { width: 8px; margin-right: 5px; }
+.mt-key .q, .mt-rank .q { background: var(--quiet); } .mt-key .z, .mt-rank .z { background: var(--loud); }
+.mt-rank { list-style: none; margin: 8px 0 0; padding: 0; }
+.mt-rank li { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 8px; padding: 12px 16px; border-top: 1px solid var(--line); }
+.mt-rank .rk { font-size: 15px; font-weight: 600; color: var(--muted); text-align: right; line-height: 1.5; font-variant-numeric: tabular-nums; }
+.mt-rank p { margin: 0; }
+.mt-rank .hd { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.mt-rank .hd b { flex: none; font-size: 16px; white-space: nowrap; } .mt-rank .hd span { flex: 0 1 auto; min-width: 0; font-size: 14px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mt-rank .hd em { flex: none; margin-left: auto; font-style: normal; font-size: 13px; font-weight: 600; color: var(--accent); }
+.mt-rank .bars { position: relative; height: 16px; margin: 7px 0 6px; }
+.mt-rank .bars::before { content: ""; position: absolute; left: var(--ax); top: -2px; bottom: -2px; width: 1px; background: var(--muted); }
+.mt-rank .bars i { position: absolute; height: 7px; border-radius: 2px; } .mt-rank .bars .q { top: 0; } .mt-rank .bars .z { top: 9px; }
+.mt-rank .vl { display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: 14px; color: var(--muted); }
+.mt-rank .vl b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.mt-tw { margin: 8px 16px 0; overflow-x: auto; }
+.mt-tb { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
+.mt-tb th, .mt-tb td { padding: 9px 0 9px 8px; text-align: right; border-top: 1px solid var(--line); white-space: nowrap; }
+.mt-tb thead th { border-top: 0; padding-top: 0; padding-bottom: 4px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.mt-tb th:first-child { text-align: left; padding-left: 0; font-weight: 600; } .mt-tb tr + tr th:first-child:not([scope="row"]) { text-align: right; padding-left: 8px; }
+.mt-tb tbody th small { display: block; font-size: 12px; font-weight: 500; color: var(--muted); white-space: normal; }
+.mt-tb td { color: var(--sub); } .mt-tb td b { color: var(--ink); font-weight: 700; }
+.mt-know { margin: 10px 16px 0; padding: 0 0 0 18px; font-size: 15px; line-height: 1.6; color: var(--sub); word-break: keep-all; } .mt-know li + li { margin-top: 6px; }
+.mt-rules { margin: 4px 0 0; } .mt-rules div { padding: 10px 0; border-top: 1px solid var(--line); }
+.mt-rules dt { font-size: 15px; font-weight: 700; } .mt-rules dd { margin: 3px 0 0; font-size: 15px; line-height: 1.55; color: var(--sub); word-break: keep-all; }
+@media (min-width: 900px) { .mt-rank { display: grid; grid-template-columns: 1fr 1fr; } }

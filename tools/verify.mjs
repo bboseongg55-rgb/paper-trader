@@ -386,7 +386,7 @@ export function applyLock(ver, S, live) {
   out.allow = { stock: (S.allow.stock || []).filter((k) => on('stock', k)).concat(S.cfg && S.cfg.hedge ? ['hedge'] : []), deriv: (S.allow.deriv || []).filter((k) => on('deriv', k)), crypto: [] };
   out.allow.crypto = (S.allow.crypto || []).filter((k) => (k === 'basis' ? out.allow.deriv.includes('basis') : on('crypto', k)));
   out.cfg = Object.assign({}, ver.cfg, S.cfg || {});
-  out.lock = { v: S.v, name: S.name, only: !!S.only, locked: S.locked, reviewAfter: S.reviewAfter, why: S.why };
+  out.lock = { v: S.v, name: S.name, only: !!S.only, locked: S.locked, reviewAfter: S.reviewAfter, why: S.why, record: S.record || null, notes: S.notes || null };
   return out;
 }
 export function rpOf(MS) {

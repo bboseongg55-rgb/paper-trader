@@ -33,6 +33,7 @@ function evoBlock(ev) {
   return h;
 }
 function renderTeam() {
+  if (soloLock() && S.dv) { put($('v-team'), methodHTML() + rdHTML()); return; }   // one locked method: js/method.js
   const T = S.teams;
   if (!T) { $('v-team').innerHTML = '<p class="empty-row">연습 계좌가 아직 시작되지 않았습니다.</p>'; return; }
   let h = `<p class="sumline" style="padding-top:4px">네 팀이 차례로 일합니다. 종목선정팀이 후보를 고르고, 매수팀이 살 때와 수량을 정하고, 매도팀이 팔 때를 정하고, 리스크·헷지팀이 계좌 전체의 위험과 하락 대비를 맡습니다. 각 팀은 결과를 보고 자기 규칙을 스스로 고치고, 진화 연구소는 매일 밤 더 나은 규칙을 찾아 시험합니다.</p>`;
@@ -114,10 +115,10 @@ function rdHTML() {
   h += `<div class="rdlog">${log.slice(0, 3).map(rdItem).join('') || '<div class="logitem"><p>아직 기록이 없습니다.</p></div>'}</div>`;
   if (log.length > 3) h += `<details class="teamlog"><summary>지난 기록 ${log.length - 3}건</summary>${log.slice(3).map(rdItem).join('')}</details>`;
   const lb = RD.lab, fd = (d) => `${d.slice(0, 4)}.${+d.slice(5, 7)}.${+d.slice(8, 10)}`, sh = (v) => (v < 0 ? '−' : '') + fmt(v, 2);
-  if (lb && Array.isArray(lb.rules)) h += `<h3 class="day">포트폴리오 시험: ${fd(lb.from)}~${fd(lb.to)}, S&amp;P 500 보유와 비교</h3><ul class="mix">`
+  if (lb && Array.isArray(lb.rules) && !soloLock()) h += `<h3 class="day">포트폴리오 시험: ${fd(lb.from)}~${fd(lb.to)}, S&amp;P 500 보유와 비교</h3><ul class="mix">`
     + lb.rules.map((r) => `<li><span class="name">${esc(r.name)}${r.k === lb.chosen ? '<span class="tag ok">채택</span>' : r.k === 'hold' ? '<span class="tag">기준</span>' : ''}</span><span class="pnl ${cls(r.ret * 100)}">${pct(r.ret, 1)}</span><span class="stat">최대 낙폭 ${pct(-r.mdd, 1)} · 샤프 ${sh(r.sharpe)} · 급락 구간 ${pct(r.crash, 1)} · 최근 7일 ${pct(r.last7, 1)}</span></li>`).join('') + '</ul>'
     + `<p class="sumline">급락 구간은 ${fd(lb.crash.from)}~${fd(lb.crash.to)}입니다. 모든 규칙은 그날 장 마감까지의 자료로 다음 날 비중을 정합니다(미래 참조 없음). 지수는 배당을 뺀 값이고, 옵션값은 VIX로 추정한 블랙–숄즈 값이라 실제 호가와 다를 수 있습니다(확인필요).</p>`;
-  if (b) h += `<h3 class="day">주식·채권 엔진 2년 백테스트 (${dLabel(b.date)} 측정)</h3><ul class="mix"><li><span class="name">전체</span><span class="pnl ${cls(b.ret * 100)}">${pct(b.ret)}</span><span class="stat">${ym(b.from)}~${ym(b.to)} (${b.days}거래일) · 최대 낙폭 ${pct(-b.mdd)} · ${b.trades}건 · 승률 ${Math.round(b.win * 100)}% · 손익비 ${fmt(b.pf, 2)}</span></li>`
+  if (b && !soloLock()) h += `<h3 class="day">주식·채권 엔진 2년 백테스트 (${dLabel(b.date)} 측정)</h3><ul class="mix"><li><span class="name">전체</span><span class="pnl ${cls(b.ret * 100)}">${pct(b.ret)}</span><span class="stat">${ym(b.from)}~${ym(b.to)} (${b.days}거래일) · 최대 낙폭 ${pct(-b.mdd)} · ${b.trades}건 · 승률 ${Math.round(b.win * 100)}% · 손익비 ${fmt(b.pf, 2)}</span></li>`
     + Object.entries(b.by || {}).sort((p, q) => p[1].pnl - q[1].pnl).map(([k, x]) => `<li><span class="name">${esc(PB_LONG[k] || k)}</span><span class="pnl ${cls(x.pnl)}">${sgnUsd(x.pnl)}</span><span class="stat">${x.n}건</span></li>`).join('') + '</ul>';
   if (nx.length) h += `<h3 class="day">다음에 시험할 것</h3><ol class="rdnext">${nx.map((t) => `<li>${nw(t)}</li>`).join('')}</ol>`;
   return h;

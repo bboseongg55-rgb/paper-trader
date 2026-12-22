@@ -14,8 +14,8 @@ const cls = (v) => (v >= 0.005 ? 'up' : v <= -0.005 ? 'down' : '');
 const rcls = (v) => (v >= 0.00005 ? 'up' : v <= -0.00005 ? 'down' : '');      // for returns shown by pct()
 const WD = ['일', '월', '화', '수', '목', '금', '토'];
 const dLabel = (d) => `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일 (${WD[new Date(d + 'T12:00:00Z').getUTCDay()]})`;
-const PB = { bo: '돌파', pb: '눌림목', dt: '단타', bd: '채권', hedge: '헷지', ch: '차트', cs: '차트 공매도', mo: '모멘텀', ea: '실적', rt: '돌파 눌림', lt: '장기 돌파' };
-const PB_LONG = { rt: '저항선 돌파 뒤 눌림목', lt: '장기(2년) 저항선 돌파', ea: '실적 서프라이즈 추세', mo: '모멘텀(12-1개월)', c_mr: '코인 평균회귀', c_mm: '코인 시장 조성', bo: '신고가 돌파', pb: '추세 눌림목', dt: '당일 단타', bd: '채권 추세', sb: '하락 돌파 공매도', hedge: '하락 대비 헷지', ch: '차트 저항 돌파', cs: '차트 지지 이탈 공매도', c_scalp: '코인 초단타', c_trend: '코인 추세', c_tok: '토큰 주식' };
+const PB = { bo: '돌파', pb: '눌림목', dt: '단타', bd: '채권', hedge: '헷지', ch: '차트', cs: '차트 공매도', mo: '모멘텀', ea: '실적', rt: '돌파 눌림', lt: '장기 돌파', dv: '이격 분해' };
+const PB_LONG = { dv: '이격 분해', rt: '저항선 돌파 뒤 눌림목', lt: '장기(2년) 저항선 돌파', ea: '실적 서프라이즈 추세', mo: '모멘텀(12-1개월)', c_mr: '코인 평균회귀', c_mm: '코인 시장 조성', bo: '신고가 돌파', pb: '추세 눌림목', dt: '당일 단타', bd: '채권 추세', sb: '하락 돌파 공매도', hedge: '하락 대비 헷지', ch: '차트 저항 돌파', cs: '차트 지지 이탈 공매도', c_scalp: '코인 초단타', c_trend: '코인 추세', c_tok: '토큰 주식' };
 // the stock book's hedge: the inverse S&P 500 or US Treasuries (kind), chosen each evening (engine.js hedge team)
 const HEDGE = { inv: { sym: 'SH', name: 'S&P 500 인버스(SH)', does: 'S&amp;P 500이 내리면 이익' }, bond: { sym: 'IEF', name: '미국 10년 국채', does: '국채값이 오르면 이익(주식과 반대로 움직일 때)' } };
 const hedgeOf = (h) => HEDGE[(h && h.kind) || 'inv'] || HEDGE.inv;
@@ -55,10 +55,10 @@ function marketOpen() {
 const clock = (iso) => { try { return new Intl.DateTimeFormat('ko-KR', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }).format(new Date(iso)); } catch (e) { return ''; } };
 function setLive() {
   const on = marketOpen(), lq = Object.values(LQ).reduce((m, q) => Math.max(m, q.t || 0), 0), fresh = Date.now() - lq < 120e3;
-  $('live').className = 'live' + (on || fresh || (funded() && wsOk) ? ' on' : '');
+  $('live').className = 'live' + (on || fresh || (coinsOn() && wsOk) ? ' on' : '');
   // the account file's own time, with its date whenever that is not today in New York (an old copy must not look current)
   const bt = S ? Date.parse(S.built) || 0 : 0, bd = bt ? etDate(bt) : '', old = bd && bd !== nyNow().date;
-  $('live').lastElementChild.textContent = S ? `${on ? '장중' : '장 마감'}${fresh || wsOk ? ' · 실시간' : funded() ? ' · 코인 24시간' : ''} · ${old ? `${md(bd)} ${clock(new Date(bt).toISOString())} 기준` : clock(new Date(Math.max(lq, bt)).toISOString())}` : '불러오는 중';
+  $('live').lastElementChild.textContent = S ? `${on ? '장중' : '장 마감'}${fresh || (wsOk && coinsOn()) ? ' · 실시간' : coinsOn() ? ' · 코인 24시간' : ''} · ${old ? `${md(bd)} ${clock(new Date(bt).toISOString())} 기준` : clock(new Date(Math.max(lq, bt)).toISOString())}` : '불러오는 중';
 }
 
 // ── tabs
@@ -92,6 +92,7 @@ window.addEventListener('hashchange', () => {
 let CV = null, ws = null, wsOk = false, lastTick = 0;
 const live = {};
 const funded = () => !!(CV && CV.funded > 0);
+const coinsOn = () => funded() && CV.eq > 10;        // the coin part still holds money (its records stay either way)
 const coinPx = (c) => (live[c] > 0 ? live[c] : CV && CV.last && CV.last[c] > 0 ? CV.last[c] : 0);
 // a perpetual future: its margin plus the move since entry (fees and funding were paid from the dollars), coins at the live price
 // a perpetual future's id: its coin and its method (a trend and a mean-reversion perpetual can hold the same coin)

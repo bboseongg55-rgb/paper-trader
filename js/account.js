@@ -38,6 +38,7 @@ const vShort = (nm) => String(nm || '').replace(/\(.*?\)/g, '').replace(/:.*$/, 
 function aiSummaryHTML() {
   const c = S.alloc && S.alloc.cio;
   if (!c) return '';
+  if (soloLock() && S.dv) return methodSummaryHTML();
   if (c.mode === 'verified') {
     const on = c.items.filter((x) => x.on);
     return `<div class="band"></div><h2>운용 방식</h2><div class="aisum"><p class="h">백테스트를 통과한 ${on.length}가지만 매매합니다</p>
@@ -95,7 +96,8 @@ function riskHTML() {
     ['선물 하루 위험(1σ)', futRisk ? `${usd(futRisk, 0)} <small class="muted">${fmt(futRisk / total * 100, 2)}%</small>` : '—'],
     ['선물 증거금', `${usd(margin, 0)} <small class="muted">${pc(margin)}</small>`],
     cv && cv.risk ? ['금리차 거래 손절 시', `−${usd(cv.risk, 0)} <small class="muted">${fmt(cv.risk / total * 100, 2)}%</small>`] : ['옵션 최대 손실', usd(optLoss, 0)],
-  ]);
+  ].filter((r) => !soloLock() || (dv && (dv.fut.length || dv.opt.length)) || !/^선물|^옵션/.test(r[0]))   // no futures left: their lines go
+    .concat(soloLock() && a.open.length ? [['모두 손절될 때 손실', `−${usd(a.open.reduce((t, p) => t + (p.riskToStop || 0), 0), 0)} <small class="muted">${pc(a.open.reduce((t, p) => t + (p.riskToStop || 0), 0))}</small>`]] : []));
   // a pair's own line: what it bets on instead of a direction
   const pairNote = (x) => x.pair === 1 && cv ? `2년·10년 한 쌍(10년물 환산): 금리 수준에는 거의 중립, 금리차가 ${cv.side < 0 ? '줄면' : '벌어지면'} 이익 · 1bp당 약 ${usd(cv.K, 0)}`
     : x.pair === 2 ? '비트코인 현물 매수·선물 매도 한 쌍: 값 변동은 서로 상쇄되고 만기까지 프리미엄이 수익' : '';
@@ -106,7 +108,7 @@ function riskHTML() {
       + `<span class="bar" role="img" aria-label="${x.nm} 순${net < 0 ? '매도' : '매수'} 계좌의 ${pc(net)}"><b style="${net >= 0 ? `left:50%;width:${w.toFixed(1)}%` : `right:50%;width:${w.toFixed(1)}%`}"></b></span>`
       + (sub ? `<span class="sb">${sub}</span>` : '') + '</li>';
   }).join('') + '</ul>';
-  h += `<details class="explain"><summary>읽는 법</summary><p>막대는 가운데 선에서 오른쪽이 순매수, 왼쪽이 순매도입니다. 명목 금액은 값이 1% 움직이면 손익이 그 1%만큼 생기는 크기이고, 하루 위험(1σ)은 최근 변동성으로 잰 하루 손익의 보통 폭(약 3일 중 2일은 이 안)입니다. 국채 선물은 명목이 커도 값이 적게 움직여 하루 위험은 작습니다. 한 쌍으로 잡은 거래(금리차, 비트코인 현·선물)는 두 쪽 값 변동이 서로 상쇄되므로 하루 위험에 넣지 않고, 금리차 거래는 손절 시 손실로 따로 보여 드립니다.</p></details>`;
+  h += soloLock() && !(dv && dv.fut.length) ? `<details class="explain"><summary>읽는 법</summary><p>총 노출은 보유한 주식의 금액입니다. 주가가 모두 1% 움직이면 손익이 그 1%만큼 생깁니다. '모두 손절될 때 손실'은 보유 종목이 전부 지금의 손절가에 팔렸을 때의 손실로, 가격이 손절가를 건너뛰어 내리면 더 커질 수 있습니다.</p></details>` : `<details class="explain"><summary>읽는 법</summary><p>막대는 가운데 선에서 오른쪽이 순매수, 왼쪽이 순매도입니다. 명목 금액은 값이 1% 움직이면 손익이 그 1%만큼 생기는 크기이고, 하루 위험(1σ)은 최근 변동성으로 잰 하루 손익의 보통 폭(약 3일 중 2일은 이 안)입니다. 국채 선물은 명목이 커도 값이 적게 움직여 하루 위험은 작습니다. 한 쌍으로 잡은 거래(금리차, 비트코인 현·선물)는 두 쪽 값 변동이 서로 상쇄되므로 하루 위험에 넣지 않고, 금리차 거래는 손절 시 손실로 따로 보여 드립니다.</p></details>`;
   return h;
 }
 function verifyItemHTML(x) {

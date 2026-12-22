@@ -11,6 +11,7 @@ import { createRequire } from 'node:module';
 import * as Verify from './verify.mjs';
 import { mvolOf } from './mvol.mjs';
 import { planMoves } from './flows.mjs';
+import { isTradingDay } from './nyse.mjs';
 const require = createRequire(import.meta.url);
 const E = require('../engine.js');
 const Lab = require('../evolve.js');
@@ -205,7 +206,7 @@ const transit = () => alloc.transfers.reduce((a, t) => a + (t.to === 'crypto' &&
 const valAt = (sym, d) => { const m = MS[sym] || {}; if (m[d] != null) return m[d]; const q = (mk.ix || {})[sym]; if (q && q.time && q.time.slice(0, 10) === d) return q.px; const ks = Object.keys(m).filter((k) => k <= d).sort(); return ks.length ? m[ks[ks.length - 1]] : null; };
 let decided = false;
 // (and again the same day when the checks came out differently, so the page lists what now trades)
-const verSig = ver && ver.allow ? JSON.stringify(ver.allow) + '|' + JSON.stringify(ver.cfg || {}) : null;
+const verSig = ver && ver.allow ? JSON.stringify(ver.allow) + '|' + JSON.stringify(ver.cfg || {}) + '|' + JSON.stringify(ver.lock || null) : null;
 if (book && MS['.SPX'] && (!alloc.cio || alloc.cio.date < book.date || alloc.cio.v !== CIO.V || (verSig && alloc.cio.verSig !== verSig))) {
   const pic = CIO.picture(MS, book.date);
   // what the allocator needs to know about the account: the stocks it would protect, and today's ELS coupon
@@ -368,6 +369,17 @@ const withHist = (p) => {
   for (let t = Math.max(0, D.dates.length - 260); t < D.dates.length; t++) if (Number.isFinite(x.c[t])) hist.push([D.dates[t], Math.round(x.c[t] * 1e4) / 1e4]);
   return Object.assign({}, p, { hist });
 };
+// the disparity split as the page shows it: the list at the latest prices, the market's volume of the last 60 days and
+// the next day the names are changed
+function dvView() {
+  if (!ONLY || !ONLY.stock.includes('dv')) return null;
+  const t = T - 1, K = E.FIXED.dv, r4 = (v) => Math.round(v * 1e4) / 1e4, own = new Set(((lv && lv.open) || []).filter((p) => p.pb === 'dv').map((p) => p.sym)), lst = E.dvRank(D, t);
+  const left = D.prov && t % K.every === 0 ? 0 : K.every - (t % K.every); let day = D.dates[t];
+  for (let n = 0; n < left;) { day = new Date(Date.parse(day + 'T12:00:00Z') + 864e5).toISOString().slice(0, 10); if (isTradingDay(day)) n++; }
+  return { date: D.dates[t], time: D.prov ? D.prov.time : null, n: lst.length, top: K.top, keep: K.keep, every: K.every, next: { in: left, date: day },
+    mv: D.dates.slice(-61).map((d, k, a) => [d, Number.isFinite(D.mvol[T - a.length + k]) ? D.mvol[T - a.length + k] : null]),
+    rank: lst.map((r, k) => ({ r: k + 1, s: D.S[r.i].s, nm: D.S[r.i].n, q: r4(Math.exp(r.q) - 1), z: r4(Math.exp(r.z) - 1), dis: r4(r.dis), own: own.has(D.S[r.i].s) || undefined })).filter((x) => x.r <= K.top || x.own) };
+}
 const state = {
   v: 2, built: new Date().toISOString(),
   asOf: { date: res.D.last, time: res.D.lastTime, prov: !!res.D.prov },
@@ -384,6 +396,7 @@ const state = {
   macro: lv ? E.macroView(D, lv) : null,
   teams: lv ? teamsView(lv) : null,
   evolution: Lab.view(E, evo),
+  dv: dvView(),
   compare: compareView(),
   orders, daily, byPb,
   data: { liveBuilt: live.built || null, sources: readJSON('data/source.json', null) },
