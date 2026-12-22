@@ -1,425 +1,509 @@
-// 자동매매 연습장 — the TradingView-style charts (owner 2026-12-21 "포트폴리오를 트뷰차트처럼 … 매수, 매도 타점 뜨게"):
-// the open-source TradingView Lightweight Charts library (js/lwc.js, Apache 2.0) with the account's own trades drawn on
-// it. Every badge is a real fill from the records (S.orders, S.deriv.fills, CV.fills), at its bar; none is computed.
+// 자동매매 연습장 — the chart screen, the app's first screen: candles with a BUY or SELL label on every fill, the
+// position under it, and the list of everything held, sold or compared. The chart itself is Lightweight Charts
+// (js/lwc.js, Apache-2.0); this file gives it our prices, our fills and the labels.
 // One of the page's scripts (js/core.js … js/main.js), loaded in order; they share the page's top-level names.
 'use strict';
-const cv = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-const alpha = (hex, a) => { const m = /^#([0-9a-f]{6})$/i.exec(hex); if (!m) return hex; const v = parseInt(m[1], 16); return `rgba(${v >> 16},${(v >> 8) & 255},${v & 255},${a})`; };
-// the chart's clock is New York time: moments are moved by the offset and handed over as if they were UTC
-const etOff = {};
-function etSec(ms) {
-  const h = Math.floor(ms / 3600e3);
-  if (etOff[h] == null) { const s = etStamp(h * 3600e3); etOff[h] = Date.UTC(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6, 8), +s.slice(8, 10)) - h * 3600e3; }
-  return Math.floor((ms + etOff[h]) / 1000);
-}
-const DAY = 86400, daySec = (d) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) / 1000;
-const weekSec = (t) => { const d = Math.floor(t / DAY); return (d - ((d + 3) % 7)) * DAY; };   // that week's Monday
-const p2 = (n) => String(n).padStart(2, '0');
-const tText = (t, day) => { const d = new Date(t * 1000), s = `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일`; return day ? `${d.getUTCFullYear()}년 ${s}` : `${s} ${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}`; };
+const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* private mode */ } };
+const IVS = [['5m', '5분'], ['30m', '30분'], ['1h', '1시간'], ['D', '일'], ['W', '주']];
+const MAS = [[20, '--ma1'], [50, '--ma2'], [200, '--ma3']];
+let cIv = IVS.some((x) => x[0] === lsGet('pt.iv')) ? lsGet('pt.iv') : 'D';
+const cOn = { ma: lsGet('pt.ma', '1') === '1', vol: lsGet('pt.vol', '1') === '1', sig: lsGet('pt.sig', '1') === '1', rsi: lsGet('pt.rsi', '0') === '1' };
+let cType = lsGet('pt.ctype') === 'line' ? 'line' : 'candle';
+let cTab = 'syms', cPick = null, cFocus = null, cId = null;
+const cBars = {};                        // 'id|interval' → {at, bars, err}
+const wide = () => window.matchMedia('(min-width: 1024px)').matches;
+const pxText = (x, v) => (v == null || !Number.isFinite(v) ? '—' : x.unit === '$' ? usd(v, x.dp) : x.unit === '%' ? fmt(v, x.dp) + '%' : fmt(v, x.dp));
 
-// ── the trades: every fill since the account's restart, as {id, ms, side, px, qty, …}; an exit knows its entry
-let TRC = null;
-function allTrades() {
-  if (TRC && TRC.s === S && TRC.c === CV) return TRC.v;
-  const rs = S.alloc && S.alloc.reset, t0 = rs && rs.at ? Date.parse(rs.at) - 86400e3 : etMs(S.liveStart || '2000-01-01', '00:00'), out = [];
-  const byOrd = {};
-  for (const o of (S.orders || []).slice().reverse()) {
-    if (!(o.price > 0) || o.pb === 'hedge') continue;
-    const x = { id: (o.pb === 'bd' ? 'b:' : 's:') + o.sym, sym: o.sym, name: o.name, ms: etMs(o.date, o.time || '16:00'), side: o.side, px: o.price, qty: o.qty, unit: '주', pnl: o.pnl, r: o.pct, how: PB_LONG[o.pb] || '', why: o.why || o.reason || '', days: o.days };
-    const k = o.id != null ? o.id : o.sym;
-    if (o.pnl != null) { x.exit = true; x.from = byOrd[k] || null; if (x.from) x.from.to = x; } else byOrd[k] = x;
-    out.push(x);
+// ── what can be charted: everything held, every stock and future the account has sold, and two indexes to compare with
+const INDEXES = [['.SPX', 'S&P 500'], ['.NDX', '나스닥 100']];
+const resetMs = () => { const r = S && S.alloc && S.alloc.reset; return r && r.at ? Date.parse(r.at) : 0; };
+const SHORT_PB = new Set(['sb', 'cs']);  // methods that open by selling
+function symList() {
+  if (!S || !S.account) return [];
+  const t = totalNow(), acct = { id: 'port', acct: true, title: '내 계좌', sub: '전체 매매', name: '모든 매매를 계좌 금액 위에', px: t, liveAt: Date.now(), unit: '$', dp: 0, src: { k: 'acct' }, entry: acctBase(cIv), entryL: cIv === '5m' ? '전일' : '시작', pnl: t - S.capital, plr: t / S.capital - 1 };
+  const out = assetList().filter((x) => x.src).map((x) => Object.assign(x, { held: true })), have = new Set(out.map((x) => x.id)), last = new Map();
+  for (const o of S.orders || []) {
+    if (o.pb === 'hedge' || o.pb === 'bd' || have.has('s:' + o.sym)) continue;
+    const c = last.get(o.sym); if (!c || o.date + (o.time || '') > c.date + (c.time || '')) last.set(o.sym, o);
   }
-  const chain = (list, mk) => { const open = {}; for (const f of list) { const x = mk(f); if (!x) continue; if (f.pnl != null) { x.exit = true; x.from = open[x.id] || null; if (x.from) x.from.to = x; delete open[x.id]; } else if (!open[x.id]) open[x.id] = x; out.push(x); } };
-  if (S.deriv) chain((S.deriv.fills || []).filter((f) => f.t >= t0 && f.kind === 'fut' && (f.side === 'buy' || f.side === 'sell')).sort((a, b) => a.t - b.t),
-    (f) => ({ id: 'f:' + f.key, sym: f.key, name: f.name, ms: f.t, side: f.side, px: f.px, qty: Math.abs(f.qty), unit: '계약', pnl: f.pnl, how: '선물', why: f.why || '' }));
-  if (funded()) chain((CV.fills || []).filter((f) => f.t >= Math.max(t0, CV.start || 0) && f.s !== 'tok' && f.px > 0 && coinSide(f.side)).sort((a, b) => a.t - b.t),
-    (f) => ({ id: 'c:' + f.c, sym: f.c, name: assetName(f.c), ms: f.t, side: coinSide(f.side), px: f.px, qty: f.qty, unit: '개', pnl: f.pnl, how: SNAME[f.s] || f.s, why: f.why || '' }));
-  for (const x of out) x.sec = etSec(x.ms);
-  out.sort((a, b) => a.ms - b.ms);
-  TRC = { s: S, c: CV, v: out };
-  return out;
+  for (const [sym, o] of last) {
+    const q = LQ[cnSym(sym)];
+    out.push({ id: 's:' + sym, grp: '매도 완료', closed: true, title: sym, sub: o.name, name: o.name, px: q ? q.px : null, liveAt: q ? q.t : null, unit: '$', dp: 2, src: { k: 'cnbc', sym: cnSym(sym), reg: true }, at: etMs(o.date, o.time || '16:00') });
+  }
+  const futs = new Map();
+  for (const f of (S.deriv && S.deriv.fills) || []) if (f.kind === 'fut' && f.t >= resetMs() && !have.has('f:' + f.key) && FUTQ[f.key] && !futs.has(f.key)) futs.set(f.key, f);
+  for (const [k, f] of futs) out.push({ id: 'f:' + k, grp: '매도 완료', closed: true, title: k, sub: f.name, name: f.name, px: null, unit: '', dp: FUTDP[k] != null ? FUTDP[k] : 2, src: { k: 'cnbc', sym: FUTQ[k] + '.1' }, at: f.t });
+  for (const [sym, name] of INDEXES) { const q = LQ[sym]; out.push({ id: 'i:' + sym, grp: '지수', index: true, title: name, sub: '비교용 지수', name, px: q ? q.px : null, liveAt: q ? q.t : null, unit: '', dp: 2, src: { k: 'cnbc', sym, reg: true } }); }
+  return [acct].concat(out);
 }
-const tradesOf = (id) => allTrades().filter((x) => x.id === id);
+// a holding's short name for the chart: the ticker where there is one
+const symCode = (x) => (x.id.startsWith('f:') || x.id.startsWith('c:') ? x.id.slice(2) : x.title);
+const symFull = (x) => { const n = String(x.name || x.sub || ''); return n.startsWith(x.title + ' · ') ? n.slice(x.title.length + 3) : n; };
+const hashSym = () => { const h = (location.hash || '').slice(1); if (!/^[at]\//.test(h)) return null; const [id, ms] = h.slice(2).split('~'); return { id: decodeURIComponent(id), ms: +ms || null }; };
+function curSym(list) {
+  const L = list || symList(), h = hashSym(), id = h ? h.id : cId || lsGet('pt.sym');
+  return L.find((x) => x.id === id) || L.filter((x) => x.held && x.grp === '주식').sort((a, b) => (b.val || 0) - (a.val || 0))[0] || L[0] || null;
+}
+const chartHref = (id, ms) => `#a/${encodeURIComponent(id)}${ms ? '~' + ms : ''}`;
 
-// what can be charted: the holdings, then what was traded and closed
-function chartList() {
-  const held = assetList().filter((x) => x.src && (x.src.k === 'cnbc' || x.src.k === 'kraken' || x.src.k === 'hist')), have = new Set(held.map((x) => x.id)), out = held.slice();
-  for (const x of allTrades().slice().reverse()) {
-    if (have.has(x.id)) continue;
-    have.add(x.id);
-    const k = x.id[0], base = { id: x.id, title: x.sym, short: x.sym, name: x.name, closed: true, entry: null, lines: [], rows: [], unit: '$', dp: 2 };
-    if (k === 's') out.push(Object.assign(base, { src: { k: 'cnbc', sym: cnSym(x.sym), reg: true } }));
-    else if (k === 'f' && FUTQ[x.sym]) out.push(Object.assign(base, { short: x.name.replace(/\(.*\)| ?마이크로 선물| 선물$/g, '').trim(), src: { k: 'cnbc', sym: FUTQ[x.sym] + '.1' }, unit: '', dp: FUTDP[x.sym] || 2 }));
-    else if (k === 'c') out.push(Object.assign(base, { short: x.name, src: { k: 'kraken', pair: KPAIR[x.sym] || x.sym + 'USD' } }));
+// ── the fills of one symbol, oldest first: {ms, side, px, qty, pnl, ret, why, how, out}
+function marksOf(x) {
+  if (x.acct) return allMarks();
+  const k = x.id.slice(0, 2), key = x.id.slice(2), out = [];
+  if (k === 's:' || k === 'b:' || k === 'h:') {
+    for (const o of S.orders || []) {
+      if (k === 'h:' ? o.pb !== 'hedge' : o.sym !== key || o.pb === 'hedge') continue;
+      const short = SHORT_PB.has(o.pb), side = short ? (o.side === 'buy' ? 'sell' : 'buy') : o.side;
+      out.push({ ms: etMs(o.date, o.time || '16:00'), side, px: k === 'h:' ? o.spx : o.price, qty: o.qty, unit: '주', pnl: o.side === 'sell' ? o.pnl : null, ret: o.side === 'sell' ? o.pct : null, R: o.R, why: o.side === 'sell' ? o.reason : o.why, how: PB_LONG[o.pb] || '', out: o.side === 'sell', pair: o.id, amount: o.amount });
+    }
+  } else if (k === 'f:') {
+    for (const f of (S.deriv && S.deriv.fills) || []) if (f.kind === 'fut' && f.key === key && f.t >= resetMs() && (f.side === 'buy' || f.side === 'sell')) out.push({ ms: f.t, side: f.side, px: f.px, qty: Math.abs(f.qty), unit: '계약', pnl: f.pnl != null ? f.pnl : null, why: f.why, how: '선물', out: f.pnl != null });
+  } else if (k === 'c:' || k === 'p:' || k === 't:') {
+    const c = k === 'p:' ? key.split(':')[0] : key;
+    for (const f of (funded() && CV.fills) || []) { const sd = coinSide(f.side); if (f.c === c && f.t >= resetMs() && sd) out.push({ ms: f.t, side: sd, px: f.px, qty: f.qty, unit: '개', pnl: f.pnl != null ? f.pnl : null, why: f.why, how: SNAME[f.s] || '비트코인 현·선물 차익', out: f.pnl != null }); }
   }
-  return out;
+  return out.sort((a, b) => a.ms - b.ms);
 }
-const chartOf = (id) => chartList().find((x) => x.id === id) || assetOf(id);
+const sideName = (s) => (s === 'buy' ? 'BUY' : 'SELL');
+const sideKo = (s) => (s === 'buy' ? '매수' : '매도');
+const sideChip = (s, hollow) => `<span class="sg ${s}${hollow ? ' hollow' : ''}" aria-label="${sideKo(s)}">${sideName(s)}</span>`;
 
-// ── price bars: CNBC keeps 5-minute bars for a month, hourly for three, daily for seven years; coins come from Kraken
-const TFS = [['5m', '5분'], ['30m', '30분'], ['1h', '1시간'], ['1d', '일'], ['1w', '주']];
-const TFN = { '5m': 300, '30m': 1800, '1h': 3600 }, isDay = (tf) => tf === '1d' || tf === '1w';
-const barC = {};
-function weekly(b) {
-  const out = [];
-  for (const q of b) { const t = weekSec(q.t), z = out[out.length - 1]; if (z && z.t === t) { z.h = Math.max(z.h, q.h); z.l = Math.min(z.l, q.l); z.c = q.c; z.v += q.v; } else out.push(Object.assign({}, q, { t })); }
-  return out;
-}
-async function cnbcBars(sym, tf, reg) {
-  const IV = { '5m': ['5M', 29], '30m': ['30M', 40], '1h': ['1H', 100], '1d': ['1D', 1100], '1w': ['1D', 2600] }[tf], now = Date.now();
-  const j = await getJ(CNB(sym, IV[0], etStamp(now - IV[1] * 86400e3).slice(0, 8) + '000000', etStamp(now).slice(0, 8) + '235959'));
-  const day = isDay(tf), from = tf === '1h' ? '0900' : '0930', out = [];
-  for (const r of (j && j.barData && j.barData.priceBars) || []) {
-    const s = String(r.tradeTime), hm = s.slice(8, 12), c = numOf(r.close), o = numOf(r.open) || c;
-    if (!(c > 0) || (!day && reg && !(hm >= from && hm < '1600'))) continue;
-    const t = Date.UTC(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6, 8), day ? 0 : +s.slice(8, 10), day ? 0 : +s.slice(10, 12)) / 1000;
-    if (out.length && t <= out[out.length - 1].t) continue;
-    out.push({ t, o, h: Math.max(numOf(r.high) || c, o, c), l: Math.min(numOf(r.low) || c, o, c), c, v: numOf(r.volume) || 0 });
+// ── prices. Times are New York clock time written as if it were UTC, which is how the chart prints them
+const NYF = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const nySec = (ms) => { const q = {}; for (const p of NYF.formatToParts(ms)) q[p.type] = +p.value; return Date.UTC(q.year, q.month - 1, q.day, q.hour, q.minute) / 1000; };
+const stSec = (s) => Date.UTC(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6, 8), +s.slice(8, 10) || 0, +s.slice(10, 12) || 0) / 1000;
+const dayOf = (t) => Math.floor(t / 86400) * 86400;
+const weekSec = (t) => { const d = dayOf(t); return d - ((new Date(d * 1000).getUTCDay() + 6) % 7) * 86400; };
+const tidy = (bars) => { const m = new Map(); for (const b of bars) if (b.close > 0 && Number.isFinite(b.time)) m.set(b.time, b); return [...m.values()].sort((a, b) => a.time - b.time); };
+const joinBars = (time, g) => ({ time, open: g[0].open, high: Math.max(...g.map((q) => q.high)), low: Math.min(...g.map((q) => q.low)), close: g[g.length - 1].close, volume: g.reduce((a, q) => a + (q.volume || 0), 0) });
+function weekly(bars) { const m = new Map(); for (const b of bars) { const w = weekSec(b.time); if (!m.has(w)) m.set(w, []); m.get(w).push(b); } return [...m].map(([w, g]) => joinBars(w, g)); }
+async function cnBars(sym, iv, reg) {
+  const now = Date.now(), K = { '5m': ['5M', 9], '30m': ['30M', 45], '1h': ['1H', 150], D: ['1D', 1500], W: ['1D', 1500] }[iv], day = K[0] === '1D';
+  const get = async (k, d) => {
+    const j = await getJ(CNB(sym, k, etStamp(now - d * 864e5).slice(0, 8) + '000000', etStamp(now).slice(0, 8) + '235959'));
+    return ((j && j.barData && j.barData.priceBars) || []).map((r) => { const s = String(r.tradeTime), c = numOf(r.close), o = numOf(r.open), h = numOf(r.high), l = numOf(r.low); return { time: stSec(s), hm: s.slice(8, 12), open: o > 0 ? o : c, high: h > 0 ? h : c, low: l > 0 ? l : c, close: c, volume: +r.volume || 0 }; });
+  };
+  const inSession = (from) => (q) => !reg || (q.hm >= from && q.hm < '1600');
+  const [a, m] = await Promise.all([get(K[0], K[1]), day ? get('5M', 1).catch(() => []) : []]);
+  let bars = tidy(day ? a : a.filter(inSession(iv === '1h' ? '0900' : '0930')));
+  // the daily series gets a day's bar only after the night: until then today's is made from the five-minute bars
+  if (day && m.length) {
+    const g0 = tidy(m.filter(inSession('0930'))), d = g0.length ? dayOf(g0[g0.length - 1].time) : 0, g = g0.filter((q) => dayOf(q.time) === d);
+    if (g.length && !(bars.length && bars[bars.length - 1].time >= d)) bars.push(joinBars(d, g));
   }
-  return tf === '1w' ? weekly(out) : out;
+  return iv === 'W' ? weekly(bars) : bars;
 }
-async function krakenBars(pair, tok, tf) {
-  const j = await getJ(`https://api.kraken.com/0/public/OHLC?pair=${pair}&interval=${{ '5m': 5, '30m': 30, '1h': 60, '1d': 1440, '1w': 1440 }[tf]}${tok ? '&asset_class=tokenized_asset' : ''}`);
-  const k = Object.keys((j && j.result) || {}).find((x) => x !== 'last'), out = [];
-  for (const r of k ? j.result[k] : []) { const t = isDay(tf) ? r[0] : etSec(r[0] * 1000); if (numOf(r[4]) > 0 && (!out.length || t > out[out.length - 1].t)) out.push({ t, o: numOf(r[1]), h: numOf(r[2]), l: numOf(r[3]), c: numOf(r[4]), v: numOf(r[6]) || 0 }); }
-  return tf === '1w' ? weekly(out) : out;
+async function krBars(pair, tok, iv) {
+  const n = { '5m': 5, '30m': 30, '1h': 60, D: 1440, W: 1440 }[iv];
+  const j = await getJ(`https://api.kraken.com/0/public/OHLC?pair=${pair}&interval=${n}${tok ? '&asset_class=tokenized_asset' : ''}`);
+  const k = Object.keys((j && j.result) || {}).find((x) => x !== 'last');
+  const bars = tidy((k ? j.result[k] : []).map((r) => ({ time: n === 1440 ? r[0] : nySec(r[0] * 1000), open: numOf(r[1]), high: numOf(r[2]), low: numOf(r[3]), close: numOf(r[4]), volume: numOf(r[6]) || 0 })));
+  return iv === 'W' ? weekly(bars) : bars;
 }
-async function barsOf(x, tf) {
+const flat = (rows) => tidy(rows.map(([t, v]) => ({ time: t, open: v, high: v, low: v, close: v, volume: 0 })));
+async function fetchBars(x, iv) {
   const s = x.src;
-  if (s.k === 'cnbc') return s.sym ? cnbcBars(s.sym, tf, s.reg) : [];
-  if (s.k === 'kraken') return krakenBars(s.pair, s.tok, tf);
-  if (s.k === 'els') { const [a, b] = await Promise.all([cnbcBars('.SPX', tf, true), cnbcBars('.NDX', tf, true)]), m = new Map(b.map((q) => [q.t, q.c])); return a.filter((q) => m.has(q.t)).map((q) => ({ t: q.t, c: Math.min(q.c / s.s0[0], m.get(q.t) / s.s0[1]) * 100 })); }
-  if (s.k === 'hist') { const b = (s.d || []).map(([d, v]) => ({ t: daySec(d), o: v, h: v, l: v, c: v, v: 0 })); return (tf === '1w' ? weekly(b) : b).map((q) => ({ t: q.t, c: q.c })); }
+  if (s.k === 'cnbc') return s.sym ? cnBars(s.sym, iv, s.reg) : [];
+  if (s.k === 'kraken') return krBars(s.pair, s.tok, iv);
+  if (s.k === 'hist') { const b = flat((s.d || []).map(([d, v]) => [stSec(d.replace(/-/g, '')), v])); return iv === 'W' ? weekly(b) : b; }
+  if (s.k === 'els') { const [a, b] = await Promise.all([cnBars('.SPX', iv, true), cnBars('.NDX', iv, true)]), m = new Map(b.map((q) => [q.time, q.close])); return flat(a.filter((q) => m.has(q.time)).map((q) => [q.time, Math.min(q.close / s.s0[0], m.get(q.time) / s.s0[1]) * 100])); }
   return [];
 }
-// the account itself: one point a day, or the last trading day's points
-function acctBars(tf) {
-  const a = S.account, eqs = a.equity, L = eqs[eqs.length - 1];
-  if (tf === '5m') {
-    const out = [], add = (t, c) => { const z = out[out.length - 1]; if (z && t <= z.t) z.c = c; else out.push({ t, c }); };
-    for (const x of a.intraday || []) { const ms = etMs(S.asOf.date, x.t); add(etSec(ms), x.eq + cryptoAt(ms) + derivAtT(x.t)); }
-    add(etSec(Date.now()), totalNow());
-    return { bars: out, base: eqs.length > 1 ? eqs[eqs.length - 2].eq + otherAt(eqs[eqs.length - 2]) : S.capital };
+const lineOnly = (x) => x.src.k === 'hist' || x.src.k === 'els' || !!x.acct;
+const ivsOf = (x) => (x.acct ? ['5m', 'D'] : x.src.k === 'hist' ? ['D', 'W'] : IVS.map((v) => v[0]));
+
+// ── the BUY and SELL labels, drawn over the candles: BUY under the bar, SELL above it, each with a dot at the price it
+// filled at; a finished trade has a dashed line from its entry to its exit. Labels that would overlap step outward
+class SigLayer {
+  constructor() { this.marks = []; this.links = []; this.zone = null; this.lanes = null; this.sel = null; this.box = []; const view = { zOrder: () => 'top', renderer: () => ({ draw: (t) => this.draw(t) }) }; this.views = [view]; }
+  attached(p) { this.chart = p.chart; this.series = p.series; this.ask = p.requestUpdate; }
+  detached() { this.chart = this.series = this.ask = null; }
+  updateAllViews() { /* drawn from the scales each time */ }
+  paneViews() { return this.views; }
+  set(marks, links, col) { this.marks = marks; this.links = links; this.col = col; if (this.ask) this.ask(); }
+  pick(key) { this.sel = key; if (this.ask) this.ask(); }
+  hit(x, y) { return (this.box.find((b) => x >= b.x - 5 && x <= b.x + b.w + 5 && y >= b.y - 5 && y <= b.y + b.h + 5) || {}).m || null; }
+  draw(target) {
+    this.box = [];
+    if (!this.chart || (!this.marks.length && !this.zone)) return;
+    target.useMediaCoordinateSpace(({ context: g, mediaSize: sz }) => {
+      const ts = this.chart.timeScale(), X = (t) => ts.timeToCoordinate(t), Y = (v) => this.series.priceToCoordinate(v), C = this.col;
+      g.save();
+      if (this.zone) {                     // the open position: from its entry to now, tinted by its result
+        const z = this.zone, x0 = X(z.t), y0 = Y(z.p), y1 = Y(z.px);
+        if (x0 != null && y0 != null && y1 != null) { g.fillStyle = alpha(z.win ? C.up : C.down, 0.13); g.fillRect(x0, Math.min(y0, y1), sz.width - x0, Math.abs(y1 - y0)); }
+      }
+      g.lineWidth = 1.25; g.setLineDash([4, 3]);
+      for (const l of this.links) {
+        const x0 = X(l.t0), x1 = X(l.t1), y0 = Y(l.p0), y1 = Y(l.p1);
+        if (x0 == null || x1 == null || y0 == null || y1 == null || x1 < 0 || x0 > sz.width) continue;
+        g.strokeStyle = l.win ? C.up : C.down; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
+      }
+      g.setLineDash([]);
+      const seen = this.marks.map((m) => ({ m, x: X(m.time) })).filter((q) => q.x != null && q.x > -40 && q.x < sz.width + 40), roomy = seen.length <= 14, put = [], ln = this.lanes;
+      // on the account's line the buys share a row at the bottom and the sells one at the top; when they stand close, only how many
+      const tight = ln && ['buy', 'sell'].some((sd) => { const q = seen.filter((v) => v.m.side === sd).map((v) => v.x); return q.some((v, i) => i && v - q[i - 1] < 58); });
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      for (const { m, x } of seen) {
+        const buy = m.side === 'buy', edge = Y(buy ? m.low : m.high), at = Y(m.px), fill = buy ? C.buy : C.sell, sel = this.sel === m.key;
+        if (edge == null) continue;
+        const t1 = tight ? String(m.n) : sideName(m.side) + (m.n > 1 ? ' ×' + m.n : ''), t2 = roomy && m.tail ? m.tail : '';
+        g.font = `700 12px ${C.font}`; const w1 = g.measureText(t1).width; g.font = `600 11px ${C.font}`; const w2 = t2 ? g.measureText(t2).width : 0;
+        const w = Math.ceil(Math.max(w1, w2)) + (tight ? 9 : 14), h = t2 ? 34 : 21, tip = 6, bx = Math.max(2, Math.min(sz.width - w - 2, x - w / 2));
+        const home = ln ? (buy ? sz.height - h - 34 : ln.top) : buy ? edge + 5 + tip : edge - 5 - tip - h, dir = ln ? (buy ? -1 : 1) : buy ? 1 : -1;
+        let y = home;
+        for (let again = true, k = 0; again && k < 12; k++) { again = false; for (const b of put) if (bx < b.x + b.w + 3 && bx + w + 3 > b.x && y < b.y + b.h + 3 && y + h + 3 > b.y) { y = dir > 0 ? b.y + b.h + 4 : b.y - h - 4; again = true; } }
+        const y2 = Math.max(2, Math.min(sz.height - h - 2, y));
+        put.push({ x: bx, y: y2, w, h, m });
+        g.fillStyle = fill; g.strokeStyle = fill; g.lineWidth = 1;
+        if (ln || Math.abs(y2 - home) > 2) { g.globalAlpha = 0.55; g.beginPath(); g.moveTo(x, buy ? edge + 5 : edge - 5); g.lineTo(x, buy ? y2 : y2 + h); g.stroke(); g.globalAlpha = 1; }
+        const px = Math.max(bx + 8, Math.min(bx + w - 8, x));
+        g.beginPath(); if (buy) { g.moveTo(px, y2 - tip); g.lineTo(px + tip, y2 + 1); g.lineTo(px - tip, y2 + 1); } else { g.moveTo(px, y2 + h + tip); g.lineTo(px + tip, y2 + h - 1); g.lineTo(px - tip, y2 + h - 1); } g.closePath(); g.fill();
+        g.beginPath(); g.roundRect(bx, y2, w, h, 4); g.fill();
+        if (sel) { g.lineWidth = 2; g.strokeStyle = C.ink; g.stroke(); }
+        g.fillStyle = '#fff'; g.font = `700 12px ${C.font}`; g.fillText(t1, bx + w / 2, y2 + (t2 ? 11 : h / 2 + 0.5));
+        if (t2) { g.font = `600 11px ${C.font}`; g.fillText(t2, bx + w / 2, y2 + 25); }
+        if (at != null) { g.beginPath(); g.arc(x, at, sel ? 5 : 3.5, 0, 7); g.fillStyle = fill; g.fill(); g.lineWidth = 1.5; g.strokeStyle = C.bg; g.stroke(); }
+      }
+      g.restore();
+      this.box = put;
+    });
   }
-  const out = [{ t: daySec(eqs[0].date) - DAY, c: S.capital }].concat(eqs.map((e) => ({ t: daySec(e.date), c: e.eq + otherAt(e) }))), now = Math.floor(etSec(Date.now()) / DAY) * DAY;
-  if (now > daySec(L.date)) out.push({ t: now, c: totalNow() }); else out[out.length - 1].c = totalNow();
-  return { bars: out, base: S.capital };
 }
 
-// ── indicators
-const sma = (b, n) => { const out = []; let s = 0; b.forEach((q, i) => { s += q.c; if (i >= n) s -= b[i - n].c; if (i >= n - 1) out.push({ time: q.t, value: s / n }); }); return out; };
-function rsi(b, n) {
-  const out = []; let g = 0, l = 0;
-  for (let i = 1; i < b.length; i++) {
-    const d = b[i].c - b[i - 1].c, u = Math.max(d, 0), w = Math.max(-d, 0);
-    if (i <= n) { g += u / n; l += w / n; } else { g = (g * (n - 1) + u) / n; l = (l * (n - 1) + w) / n; }
-    if (i >= n) out.push({ time: b[i].t, value: l === 0 ? 100 : 100 - 100 / (1 + g / l) });
-  }
-  return out;
-}
-
-// ── the badges: a drawing layer on the price series. A buy sits under its bar pointing up (B), a sell over it pointing
-//    down (S); several on one bar share a badge with their number. A dashed line joins an entry to its exit, green or
-//    red by the result; the chosen trade is filled in with its return
-class TradeLayer {
-  constructor() { this.groups = []; this.pairs = []; this.sel = null; this.hits = []; this.zone = null; this.lanes = 0; const self = this; this.view = { zOrder: () => 'top', renderer: () => ({ draw: (t) => t.useMediaCoordinateSpace((s) => self.draw(s.context, s.mediaSize)) }) }; }
-  attached(p) { this.chart = p.chart; this.series = p.series; this.req = p.requestUpdate; }
-  detached() { this.chart = null; }
-  updateAllViews() {}
-  paneViews() { return [this.view]; }
-  set(o) { Object.assign(this, o); if (this.req) this.req(); }
-  draw(g, size) {
-    if (!this.chart) return;
-    const ts = this.chart.timeScale(), X = (t) => ts.timeToCoordinate(t), Y = (v) => this.series.priceToCoordinate(v), up = cv('--up'), dn = cv('--down'), sp = ts.options().barSpacing;
-    this.hits = [];
-    g.save();
-    g.font = `700 11px ${cv('--font') || 'sans-serif'}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-    if (this.zone) {                    // the open position: from its entry to the right edge, down to the stop
-      const z = this.zone, x0 = X(z.t), y0 = Y(z.entry), y1 = Y(z.stop);
-      if (x0 != null && y0 != null && y1 != null) { g.fillStyle = alpha(dn, 0.1); g.fillRect(x0, Math.min(y0, y1), size.width - x0, Math.abs(y1 - y0)); }
-      const y2 = Y(z.px);
-      if (x0 != null && y0 != null && y2 != null) { g.fillStyle = alpha(z.win ? up : dn, 0.12); g.fillRect(x0, Math.min(y0, y2), size.width - x0, Math.abs(y2 - y0)); }
-    }
-    for (const p of this.pairs) {
-      const x0 = X(p.t0), x1 = X(p.t1), y0 = Y(p.p0), y1 = Y(p.p1);
-      if (x0 == null || x1 == null || y0 == null || y1 == null) continue;
-      const on = this.sel && (this.sel === p.x || this.sel === p.x.from), c = p.x.pnl >= 0 ? up : dn;
-      if (on) { g.fillStyle = alpha(c, 0.16); g.fillRect(x0, Math.min(y0, y1), Math.max(2, x1 - x0), Math.max(1, Math.abs(y1 - y0))); }
-      g.strokeStyle = on ? c : alpha(c, 0.75); g.lineWidth = on ? 2 : 1.3; g.setLineDash(on ? [] : [4, 3]);
-      g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); g.setLineDash([]);
-      for (const [a, b] of [[x0, y0], [x1, y1]]) { g.beginPath(); g.arc(a, b, on ? 3.5 : 2.5, 0, 7); g.fillStyle = c; g.fill(); }
-    }
-    const R = sp < 5 ? 8 : 10, bottom = [], top = [];
-    for (const q of this.groups) {
-      const x = X(q.t), y = Y(q.y);
-      if (x == null || y == null || x < -R || x > size.width + R) continue;
-      const buy = q.side === 'buy', list = buy ? bottom : top;
-      // on the account's line the buys share one row under it and the sells one over it, a thin stem to the day's value
-      let cy = this.lanes ? (buy ? size.height - R - 34 : this.lanes) : y + (buy ? 1 : -1) * (R + 9);
-      // neighbours that would cover each other step further away from the prices
-      for (let k = 0; k < 6 && list.some((h) => Math.abs(h[0] - x) < R * 2 && Math.abs(h[1] - cy) < R * 2 + 3); k++) cy += (buy ? 1 : -1) * (this.lanes ? -1 : 1) * (R * 2 + 4);
-      cy = Math.max(R + 2, Math.min(size.height - R - 2, cy));
-      list.push([x, cy]);
-      if (this.lanes) { g.strokeStyle = alpha(buy ? up : dn, 0.35); g.lineWidth = 1; g.beginPath(); g.moveTo(x, cy); g.lineTo(x, y); g.stroke(); g.beginPath(); g.arc(x, y, 2.5, 0, 7); g.fillStyle = cv('--ink'); g.fill(); }
-      const n = q.list.length, label = (buy ? 'B' : 'S') + (n > 1 ? n : ''), w = Math.max(R, g.measureText(label).width / 2 + 5), on = this.sel && q.list.includes(this.sel), d = buy ? -1 : 1, r = 4;
-      g.fillStyle = buy ? up : dn;
-      g.beginPath();
-      g.moveTo(x, cy + d * (R + 5)); g.lineTo(x + 5, cy + d * R); g.lineTo(x + w - r, cy + d * R); g.quadraticCurveTo(x + w, cy + d * R, x + w, cy + d * (R - r));
-      g.lineTo(x + w, cy - d * (R - r)); g.quadraticCurveTo(x + w, cy - d * R, x + w - r, cy - d * R); g.lineTo(x - w + r, cy - d * R); g.quadraticCurveTo(x - w, cy - d * R, x - w, cy - d * (R - r));
-      g.lineTo(x - w, cy + d * (R - r)); g.quadraticCurveTo(x - w, cy + d * R, x - w + r, cy + d * R); g.lineTo(x - 5, cy + d * R); g.closePath(); g.fill();
-      if (on) { g.strokeStyle = cv('--ink'); g.lineWidth = 2; g.stroke(); }
-      g.fillStyle = '#0b0e12'; g.fillText(label, x, cy + 0.5);
-      this.hits.push({ x, y: cy, w, q });
-    }
-    g.restore();
-  }
-  at(x, y) { let best = null, bd = 26; for (const h of this.hits) { const d = Math.hypot(Math.max(0, Math.abs(h.x - x) - h.w + 8), h.y - y); if (d < bd) { bd = d; best = h.q; } } return best; }
-}
-// which bar a fill belongs to: the last one that had begun by then
-function barAt(bars, sec) { if (!bars.length || sec < bars[0].t) return -1; let a = 0, b = bars.length - 1; while (a < b) { const m = (a + b + 1) >> 1; if (bars[m].t <= sec) a = m; else b = m - 1; } return a; }
-function badges(bars, trades, ohlc) {
-  const m = new Map(), pairs = [];
-  for (const x of trades) {
-    const i = barAt(bars, x.sec); if (i < 0) continue;
-    const q = bars[i], k = q.t + x.side;
-    if (!m.has(k)) m.set(k, { t: q.t, side: x.side, y: ohlc ? (x.side === 'buy' ? q.l : q.h) : q.c, list: [] });
-    m.get(k).list.push(x);
-    if (x.exit && x.from) { const j = barAt(bars, x.from.sec); if (j >= 0) pairs.push({ t0: bars[j].t, t1: q.t, p0: x.from.px, p1: x.px, x }); }
-  }
-  return { groups: [...m.values()], pairs };
-}
-const chartOpts = (o) => Object.assign({
+// ── the chart
+let LC = null;
+const cssVar = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const alpha = (hex, a) => { const m = /^#(..)(..)(..)$/.exec(hex); return m ? `rgba(${parseInt(m[1], 16)}, ${parseInt(m[2], 16)}, ${parseInt(m[3], 16)}, ${a})` : hex; };
+const pad2 = (n) => String(n).padStart(2, '0');
+const barLabel = (t, day) => { const d = new Date(t * 1000), md = `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일(${WD[d.getUTCDay()]})`; return day ? `${String(d.getUTCFullYear()).slice(2)}년 ${md}` : `${md} ${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())}`; };
+const isDay = () => cIv === 'D' || cIv === 'W';
+const chartLook = (o) => Object.assign({
   autoSize: true,
-  layout: { background: { type: 'solid', color: 'transparent' }, textColor: cv('--muted'), fontFamily: cv('--font') || undefined, fontSize: 12, attributionLogo: true, panes: { separatorColor: cv('--line') } },
-  grid: { vertLines: { color: alpha(cv('--line'), 0.55) }, horzLines: { color: alpha(cv('--line'), 0.55) } },
-  crosshair: { mode: 0, vertLine: { color: cv('--muted'), labelBackgroundColor: cv('--tag') }, horzLine: { color: cv('--muted'), labelBackgroundColor: cv('--tag') } },
-  rightPriceScale: { borderColor: cv('--line'), scaleMargins: { top: 0.14, bottom: 0.24 } },
-  timeScale: { borderColor: cv('--line'), rightOffset: 4, minBarSpacing: 1.5 },
-  localization: { locale: 'ko-KR' },
+  layout: { background: { type: 'solid', color: cssVar('--bg') }, textColor: cssVar('--sub'), fontSize: 13, fontFamily: getComputedStyle(document.body).fontFamily, panes: { separatorColor: cssVar('--line') } },
+  grid: { vertLines: { color: cssVar('--grid') }, horzLines: { color: cssVar('--grid') } },
+  crosshair: { mode: 0, vertLine: { color: cssVar('--muted'), labelBackgroundColor: cssVar('--tag') }, horzLine: { color: cssVar('--muted'), labelBackgroundColor: cssVar('--tag') } },
+  rightPriceScale: { borderColor: cssVar('--line'), scaleMargins: { top: 0.16, bottom: 0.24 } },
+  timeScale: { borderColor: cssVar('--line'), rightOffset: wide() ? 10 : 5, minBarSpacing: 1.5, secondsVisible: false, tickMarkFormatter: (t, k) => { const d = new Date(t * 1000); return k === 0 ? String(d.getUTCFullYear()) : k === 1 ? `${d.getUTCMonth() + 1}월` : k === 2 ? `${d.getUTCMonth() + 1}/${d.getUTCDate()}` : `${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())}`; } },
   handleScroll: { vertTouchDrag: false }, kineticScroll: { touch: true, mouse: false },
 }, o || {});
-
-// ── the trading terminal: toolbar, legend, chart and the trade the reader touched
-const tvSet = Object.assign({ tf: '1d', kind: 'candle', tr: true, ma: true, vol: true, rsi: false }, loadLS('pt.tv', {}));
-const saveTv = () => { try { localStorage.setItem('pt.tv', JSON.stringify(tvSet)); } catch (e) { /* private mode */ } };
-const MAS = [[20, '--s2'], [50, '--s1'], [200, '--s5']];
-class Terminal {
-  constructor(root, id) {
-    this.root = root; this.id = id; this.sel = null; this.port = id === 'port';
-    const btn = (k, t, l) => `<button type="button" data-t="${k}" aria-pressed="false"${l ? ` aria-label="${l}"` : ''}>${t}</button>`;
-    root.innerHTML = `<div class="tv"><div class="tv-bar"><div class="tv-tfs" role="group" aria-label="봉 간격"></div><button type="button" class="tv-full" aria-label="전체 화면"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 8V3h5M12 3h5v5M17 12v5h-5M8 17H3v-5"/></svg></button></div>
-      <div class="tv-box"><div class="tv-lg num" aria-hidden="true"></div><div class="tv-cv"></div><p class="tv-msg">차트를 불러오는 중입니다</p></div>
-      <div class="tv-ind" role="group" aria-label="표시할 것">${btn('tr', '매매 타점')}${this.port ? '' : btn('kind', '캔들') + btn('ma', '이동평균') + btn('vol', '거래량') + btn('rsi', 'RSI')}</div>
-      <div class="tv-pick" hidden></div></div>`;
-    this.q = (s) => root.querySelector(s);
-    root.querySelectorAll('.tv-ind button').forEach((b) => b.addEventListener('click', () => { const k = b.dataset.t; if (k === 'kind') tvSet.kind = tvSet.kind === 'candle' ? 'line' : 'candle'; else tvSet[k] = !tvSet[k]; saveTv(); this.build(true); }));
-    this.q('.tv-full').addEventListener('click', () => this.full());
-    this.tfs();
-    this.load(true);
-  }
-  x() { return this.port ? { id: 'port', short: '내 포트폴리오', name: '내 포트폴리오', unit: '$', dp: 0, src: {}, lines: [] } : chartOf(this.id); }
-  tf() { if (this.port) return tvSet.ptf === '5m' ? '5m' : '1d'; const x = this.x(); return x && x.src.k === 'hist' && !isDay(tvSet.tf) ? '1d' : tvSet.tf; }
-  tfs() {
-    const x = this.x(), L = this.port ? [['5m', '최근 거래일'], ['1d', '전체']] : x && x.src.k === 'hist' ? TFS.slice(3) : TFS;
-    this.q('.tv-tfs').innerHTML = L.map(([k, l]) => `<button type="button" data-tf="${k}" aria-pressed="${k === this.tf()}">${l}</button>`).join('');
-    this.root.querySelectorAll('.tv-tfs button').forEach((b) => b.addEventListener('click', () => { if (this.port) tvSet.ptf = b.dataset.tf; else tvSet.tf = b.dataset.tf; saveTv(); this.tfs(); this.load(true); }));
-  }
-  full(off) {
-    const on = off === true ? false : !this.root.firstChild.classList.contains('full');
-    this.root.firstChild.classList.toggle('full', on); document.documentElement.classList.toggle('tv-open', on);
-    this.q('.tv-full').setAttribute('aria-label', on ? '전체 화면 닫기' : '전체 화면');
-    if (this.chart) this.chart.applyOptions({ handleScroll: { vertTouchDrag: on } });
-  }
-  async load(force) {
-    if (this.port) { const r = acctBars(this.tf()); this.bars = r.bars; this.base = r.base; this.build(force); return; }
-    const x = this.x(), tf = this.tf();
-    if (!x) { this.msg('지금은 볼 수 없는 자산입니다'); return; }
-    const key = this.id + '|' + tf, c = barC[key], age = c ? Date.now() - c.at : Infinity;
-    if (c && c.bars.length > 1) { this.bars = c.bars.map((q) => Object.assign({}, q)); if (force || !this.chart) this.build(force); } else if (force) { this.drop(); this.msg('차트를 불러오는 중입니다'); }
-    if (this.busy === key || age < (isDay(tf) ? 600e3 : 60e3)) return;
-    this.busy = key;
-    let bars = null;
-    try { bars = await barsOf(x, tf); } catch (e) { /* shown below */ }
-    if (this.busy === key) this.busy = null;
-    if (bars && bars.length > 1) barC[key] = { at: Date.now(), bars }; else if (c) c.at = Date.now() - (isDay(tf) ? 540e3 : 30e3); else barC[key] = { at: Date.now() - (isDay(tf) ? 570e3 : 40e3), bars: [] };
-    if (this.dead || key !== this.id + '|' + this.tf()) return;
-    if (bars && bars.length > 1) { this.bars = bars.map((q) => Object.assign({}, q)); this.build(!c || !c.bars.length); } else if (!c || !c.bars.length) { this.drop(); this.msg(bars ? '이 봉 간격의 가격 기록이 없습니다' : '차트를 받지 못했습니다. 잠시 뒤 다시 받습니다'); }
-  }
-  msg(t) { const m = this.q('.tv-msg'); m.textContent = t || ''; m.hidden = !t; }
-  drop() { if (this.chart) { this.chart.remove(); this.chart = null; } }
-  destroy() { this.dead = true; this.full(true); this.drop(); }
-  build(fit) {
-    const b = this.bars, x = this.x();
-    this.root.querySelectorAll('.tv-ind button').forEach((e) => { const k = e.dataset.t; e.setAttribute('aria-pressed', String(k === 'kind' ? tvSet.kind === 'candle' : !!tvSet[k])); });
-    if (!b || b.length < 2 || !x) { this.drop(); this.msg('매매가 시작되면 그래프가 그려집니다'); return; }
-    this.msg('');
-    const old = !fit && this.chart ? this.chart.timeScale().getVisibleLogicalRange() : this.chart && this.fitKey === this.id + this.tf() ? this.chart.timeScale().getVisibleLogicalRange() : null;
-    this.drop();
-    const L = LightweightCharts, tf = this.tf(), day = isDay(tf), up = cv('--up'), dn = cv('--down'), ohlc = !this.port && b[0].o != null, dp = x.dp == null ? 2 : x.dp;
-    this.ohlc = ohlc; this.day = day; this.dp = dp;
-    const chart = this.chart = L.createChart(this.q('.tv-cv'), chartOpts({ localization: { locale: 'ko-KR', timeFormatter: (t) => tText(t, day) } }));
-    chart.applyOptions({ timeScale: { timeVisible: !day, secondsVisible: false }, rightPriceScale: { scaleMargins: this.port ? { top: 0.34, bottom: 0.26 } : { top: 0.2, bottom: tvSet.vol && ohlc ? 0.26 : 0.16 } } });
-    const fm = { type: 'custom', formatter: (v) => (v < 0 ? '−' : '') + fmt(v, dp), minMove: 1 / 10 ** dp }, refs = [];
-    if (x.entry > 0) refs.push(x.entry);
-    const ext = (orig) => { const r = orig(); if (r && r.priceRange && refs.length) { const p = r.priceRange; for (const v of refs) if (v > 0) { p.minValue = Math.min(p.minValue, v); p.maxValue = Math.max(p.maxValue, v); } } return r; };
-    if (this.port) { this.main = chart.addSeries(L.BaselineSeries, { baseValue: { type: 'price', price: this.base }, topLineColor: up, bottomLineColor: dn, topFillColor1: alpha(up, 0.3), topFillColor2: alpha(up, 0.02), bottomFillColor1: alpha(dn, 0.02), bottomFillColor2: alpha(dn, 0.3), lineWidth: 2, priceFormat: fm }); this.main.createPriceLine({ price: this.base, color: cv('--muted'), lineStyle: 2, lineWidth: 1, axisLabelVisible: true, title: tf === '5m' ? '전일' : '시작' }); }
-    else if (ohlc && tvSet.kind === 'candle') this.main = chart.addSeries(L.CandlestickSeries, { upColor: up, downColor: dn, wickUpColor: up, wickDownColor: dn, borderVisible: false, priceFormat: fm, autoscaleInfoProvider: ext });
-    else this.main = chart.addSeries(L.AreaSeries, { lineColor: cv('--s1'), topColor: alpha(cv('--s1'), 0.35), bottomColor: alpha(cv('--s1'), 0.02), lineWidth: 2, priceFormat: fm, autoscaleInfoProvider: ext });
-    this.candle = ohlc && tvSet.kind === 'candle';
-    const pt = (q) => (this.candle ? { time: q.t, open: q.o, high: q.h, low: q.l, close: q.c } : { time: q.t, value: q.c });
-    this.pt = pt;
-    this.main.setData(b.map(pt));
-    this.volS = null; this.maS = [];
-    if (ohlc && tvSet.vol && b.some((q) => q.v > 0)) { this.volS = chart.addSeries(L.HistogramSeries, { priceScaleId: 'vol', priceFormat: { type: 'volume' }, lastValueVisible: false, priceLineVisible: false }); chart.priceScale('vol').applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } }); this.volS.setData(b.map((q) => ({ time: q.t, value: q.v, color: alpha(q.c >= q.o ? up : dn, 0.4) }))); }
-    if (!this.port && tvSet.ma) for (const [n, c] of MAS) { const d = sma(b, n); if (d.length > 1) { const s = chart.addSeries(L.LineSeries, { color: cv(c), lineWidth: 1, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false, autoscaleInfoProvider: () => null }); s.setData(d); this.maS.push([n, c, new Map(d.map((q) => [q.time, q.value]))]); } }
-    if (!this.port && tvSet.rsi && b.length > 16) { const s = chart.addSeries(L.LineSeries, { color: cv('--s5'), lineWidth: 1, priceLineVisible: false, priceFormat: { type: 'price', precision: 0, minMove: 1 }, title: 'RSI 14' }, 1); s.setData(rsi(b, 14)); for (const v of [70, 30]) s.createPriceLine({ price: v, color: cv('--muted'), lineStyle: 2, lineWidth: 1, axisLabelVisible: false, title: '' }); const ps = chart.panes(); if (ps[1]) { ps[0].setStretchFactor(3); ps[1].setStretchFactor(1); } }
-    // the position's own lines, labelled on the price scale
-    if (x.entry > 0) this.main.createPriceLine({ price: x.entry, color: cv('--s2'), lineStyle: 2, lineWidth: 1, axisLabelVisible: true, title: x.entryL || '평단' });
-    for (const r of x.lines || []) if (r && r.v > 0) this.main.createPriceLine({ price: r.v, color: /손절|낙인/.test(r.l) ? dn : cv('--sub'), lineStyle: 3, lineWidth: 1, axisLabelVisible: true, title: r.l });
-    this.layer = new TradeLayer(); if (this.port) this.layer.lanes = 84;
-    this.main.attachPrimitive(this.layer);
-    this.trades = this.port ? allTrades() : tradesOf(this.id);
-    this.marks();
-    chart.subscribeCrosshairMove((p) => this.legend(p && p.time != null ? this.find(p.time) : null));
-    chart.subscribeClick((p) => { if (!p.point || !tvSet.tr) return; const q = this.layer.at(p.point.x, p.point.y); if (q) this.pick(q.list, q.list.length === 1 ? q.list[0] : null); else this.pick(null); });
-    this.legend(null);
-    if (this === TV) setTimeout(() => { if (this === TV && !this.dead) chartLive(); }, 0);
-    // where to look: as the reader left it; else the last 90 bars, reaching back to the first trade
-    this.fitKey = this.id + tf;
-    if (old) chart.timeScale().setVisibleLogicalRange(old);
-    else if (this.port) chart.timeScale().fitContent();
-    else { const n = b.length, f = this.trades.length ? barAt(b, this.trades[0].sec) : -1, span = { '5m': 78, '30m': 65, '1h': 70, '1d': 70, '1w': 60 }[tf]; chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, Math.min(n - span, f >= 0 ? Math.max(f - 12, n - 260) : n)), to: n + 4 }); }
-  }
-  find(t) { const i = barAt(this.bars, t); return i >= 0 ? this.bars[i] : null; }
-  marks() {
-    const x = this.x(), b = this.bars, on = tvSet.tr, g = on ? badges(b, this.trades, this.candle) : { groups: [], pairs: [] };
-    let zone = null;
-    const last = this.trades.filter((q) => !q.exit).pop(), stop = (x.lines || []).find((r) => r && /손절/.test(r.l));
-    if (on && !this.port && !x.closed && x.entry > 0 && x.px > 0 && last && !last.to) { const i = barAt(b, last.sec); if (i >= 0) zone = { t: b[i].t, entry: x.entry, stop: stop ? stop.v : NaN, px: x.px, win: x.pnl >= 0 }; }
-    this.layer.set({ groups: g.groups, pairs: this.port ? [] : g.pairs, sel: this.sel, zone });
-  }
-  legend(q) {
-    const x = this.x(), b = this.bars, el = this.q('.tv-lg'); if (!x || !el || !b || !b.length) return;
-    const z = q || b[b.length - 1], i = b.indexOf(z), pv = i > 0 ? b[i - 1].c : z.c, f = (v) => fmt(v, this.dp), tfn = this.port ? '' : ` · ${(TFS.find((t) => t[0] === this.tf()) || [])[1]}`;
-    const r = this.port ? z.c / this.base - 1 : z.c / pv - 1, k = rcls(r);
-    el.innerHTML = `<b>${esc(x.short || x.title)}</b><span>${esc(tfn)}</span>${this.ohlc ? `<div class="${k}"><i>시</i>${f(z.o)} <i>고</i>${f(z.h)} <i>저</i>${f(z.l)} <i>종</i>${f(z.c)} ${pct(r)}</div>` : `<div class="${k}">${this.port ? usd(z.c) : f(z.c)} ${pct(r)}</div>`}`
-      + (this.maS.length ? `<div>${this.maS.map(([n, c, m]) => (m.has(z.t) ? `<span style="color:var(${c})">MA${n} ${f(m.get(z.t))}</span>` : '')).join(' ')}</div>` : '') + (q ? `<div class="muted">${tText(z.t, this.day)}</div>` : '');
-  }
-  // the touched badge's fills, in full, under the chart
-  pick(list, one) {
-    const el = this.q('.tv-pick');
-    this.sel = one || (list && list[0]) || null;
-    this.layer.set({ sel: this.sel });
-    if (!list || !list.length) { el.hidden = true; el.innerHTML = ''; return; }
-    el.hidden = false;
-    el.innerHTML = list.map((x) => `<div class="tp"><span class="side ${x.side}">${x.side === 'buy' ? '매수' : '매도'}</span><div><b>${this.port ? `<a href="#t/${encodeURIComponent(x.id)}">${esc(x.sym)}</a> ` : ''}${this.px(x)} · ${fmt(x.qty, x.unit === '개' ? 4 : 0).replace(/\.?0+$/, (m) => (m.startsWith('.') ? '' : m))}${x.unit}</b><span>${tText(x.sec, false)} · ${esc(x.how)}</span>${x.why ? `<p>${esc(x.why)}</p>` : ''}</div>${x.pnl != null ? `<strong class="num ${cls(x.pnl)}">${sgnUsd(x.pnl)}${x.r != null ? `<small>${pct(x.r)}</small>` : ''}</strong>` : ''}</div>`).join('');
-  }
-  px(x) { return x.id[0] === 'f' ? fmt(x.px, FUTDP[x.sym] || 2) : usd(x.px); }
-  focus(x) {
-    if (!this.chart) return;
-    const b = this.bars, a = barAt(b, (x.from || x).sec), z = barAt(b, (x.to || x).sec);
-    if (!tvSet.tr) { tvSet.tr = true; saveTv(); this.build(false); }
-    if (a >= 0) { const w = Math.max(24, (z - a) * 1.2); this.chart.timeScale().setVisibleLogicalRange({ from: a - w * 0.7, to: Math.max(a, z) + w * 0.7 }); }
-    this.pick(x.from ? [x.from, x] : x.to ? [x, x.to] : [x], x.exit ? x : x.to || x);
-    this.root.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-  }
-  // every second: the price now is the last bar's close, or a new bar once its time has begun
-  live() {
-    if (!this.chart || !this.bars) { this.load(false); return; }
-    const b = this.bars, z = b[b.length - 1], tf = this.tf();
-    if (this.port) { const v = totalNow(); if (Math.abs(v - z.c) >= 0.01) { z.c = v; this.main.update(this.pt(z)); this.legend(null); } return; }
-    const x = this.x();
-    if (x && x.px > 0 && x.liveAt && this.ohlc && (!x.src.reg || marketOpen())) {
-      const s = etSec(x.liveAt), reg = x.src.reg, d = Math.floor((x.src.k === 'kraken' ? x.liveAt / 1000 : s + (reg ? 0 : 6 * 3600)) / DAY) * DAY, t = tf === '1d' ? d : tf === '1w' ? weekSec(d) : Math.floor(s / TFN[tf]) * TFN[tf];
-      if (t > z.t) { const n = { t, o: x.px, h: x.px, l: x.px, c: x.px, v: 0 }; b.push(n); this.main.update(this.pt(n)); this.marks(); this.legend(null); }
-      else if (t === z.t && x.px !== z.c) { z.c = x.px; z.h = Math.max(z.h, x.px); z.l = Math.min(z.l, x.px); this.main.update(this.pt(z)); this.marks(); this.legend(null); }
-    }
-    this.load(false);
-  }
+// the account's line: green over where it started, red under it
+const baseLook = (c) => ({ topLineColor: c.up, bottomLineColor: c.down, topFillColor1: alpha(c.up, 0.26), topFillColor2: alpha(c.up, 0.02), bottomFillColor1: alpha(c.down, 0.02), bottomFillColor2: alpha(c.down, 0.26), lineWidth: 2 });
+// every series on the price scale prints with the shown symbol's own decimals: the scale takes its format from the first
+const PXF = { type: 'custom', formatter: (v) => fmt(v, LC && LC.x ? LC.x.dp : 2), minMove: 0.0001 };
+function mkChart() {
+  if (LC) { LC.chart.remove(); LC = null; }
+  const el = $('cBox'), L = window.LightweightCharts;
+  if (!el || !L) return;
+  const c = { bg: cssVar('--bg'), ink: cssVar('--ink'), up: cssVar('--up'), down: cssVar('--down'), line: cssVar('--line'), mute: cssVar('--muted'), buy: cssVar('--buy'), sell: cssVar('--sell'), font: getComputedStyle(document.body).fontFamily };
+  const chart = L.createChart(el, chartLook({ localization: { locale: 'ko-KR', timeFormatter: (t) => barLabel(t, isDay()) } }));
+  const quiet = { priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false };
+  const vol = chart.addSeries(L.HistogramSeries, Object.assign({ priceScaleId: 'vol', priceFormat: { type: 'volume' } }, quiet));
+  chart.priceScale('vol').applyOptions({ scaleMargins: { top: 0.86, bottom: 0 }, visible: false });
+  const ma = MAS.map(([, v]) => chart.addSeries(L.LineSeries, Object.assign({ color: cssVar(v), priceFormat: PXF, lineWidth: 1.5, autoscaleInfoProvider: () => null }, quiet)));
+  LC = { chart, vol, ma, main: null, kind: null, sig: new SigLayer(), rsi: null, lines: [], bars: [], x: null, key: null, c };
+  chart.subscribeCrosshairMove((p) => { if (LC) LC.at = p && p.time != null && p.point ? p.time : null; legend(LC && LC.at); });
+  chart.subscribeClick((p) => {
+    if (!p || !p.point || !LC) return;
+    const m = LC.sig.hit(p.point.x, p.point.y) || (cOn.sig ? LC.sig.marks.find((q) => q.time === p.time) : null);
+    pickTrade(m ? m.key : null);
+  });
 }
-
-// ── the chart screen: what to look at, the terminal, and every round trip (a tap shows it on the chart)
-let TV = null, tvId = 'port', aTV = null;
-const tvPos = {};
-function openChart(id) { if (location.hash !== '#t/' + encodeURIComponent(id)) location.hash = '#t/' + encodeURIComponent(id); }
-function roundTrips(list) {
-  const seen = new Set(), out = [];
-  for (const x of list.slice().reverse()) { if (seen.has(x)) continue; seen.add(x); if (x.exit) { if (x.from) seen.add(x.from); out.push({ e: x.from, x }); } else out.push({ e: x, x: null }); }
+function mainSeries(kind) {
+  const L = window.LightweightCharts, c = LC.c;
+  if (LC.main && LC.kind === kind) return;
+  if (LC.main) LC.chart.removeSeries(LC.main);
+  LC.lines = []; LC.kind = kind;
+  const near = (orig) => {               // the average price and the stop stay in view when they are near the prices
+    const r = orig(); if (!r || !r.priceRange || !LC || !LC.refs) return r;
+    let { minValue: lo, maxValue: hi } = r.priceRange; const span = hi - lo || hi * 0.01;
+    for (const v of LC.refs) if (v > lo - span * 0.5 && v < hi + span * 0.5) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+    return Object.assign({}, r, { priceRange: { minValue: lo, maxValue: hi } });
+  };
+  const priceFormat = PXF;
+  LC.main = kind === 'base' ? LC.chart.addSeries(L.BaselineSeries, Object.assign(baseLook(c), { priceFormat, autoscaleInfoProvider: near }))
+    : kind === 'line' ? LC.chart.addSeries(L.AreaSeries, { priceFormat, lineColor: cssVar('--accent'), lineWidth: 2, topColor: alpha(cssVar('--accent'), 0.22), bottomColor: alpha(cssVar('--accent'), 0), autoscaleInfoProvider: near })
+    : LC.chart.addSeries(L.CandlestickSeries, { priceFormat, upColor: c.up, downColor: c.down, borderVisible: false, wickUpColor: c.up, wickDownColor: c.down, autoscaleInfoProvider: near });
+  LC.main.attachPrimitive(LC.sig);
+}
+const smaOf = (bars, n) => { const out = []; let s = 0; for (let i = 0; i < bars.length; i++) { s += bars[i].close; if (i >= n) s -= bars[i - n].close; if (i >= n - 1) out.push({ time: bars[i].time, value: s / n }); } return out; };
+// the bar a fill belongs to: the last one that had started by then
+function barAt(bars, ms) {
+  const t = cIv === 'W' ? weekSec(nySec(ms)) : cIv === 'D' ? dayOf(nySec(ms)) : nySec(ms);
+  if (!bars.length || t < bars[0].time - (isDay() ? 0 : 86400)) return -1;
+  let lo = 0, hi = bars.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (bars[m].time <= t) lo = m; else hi = m - 1; }
+  return lo;
+}
+// RSI(14) in its own pane under the prices
+function rsiOf(bars, n) {
+  const out = []; let g = 0, l = 0;
+  for (let i = 1; i < bars.length; i++) {
+    const d = bars[i].close - bars[i - 1].close, u = Math.max(d, 0), w = Math.max(-d, 0);
+    if (i <= n) { g += u / n; l += w / n; } else { g = (g * (n - 1) + u) / n; l = (l * (n - 1) + w) / n; }
+    if (i >= n) out.push({ time: bars[i].time, value: l === 0 ? (g === 0 ? 50 : 100) : 100 - 100 / (1 + g / l) });
+  }
   return out;
 }
-function tripHTML(q, i, port) {
-  const a = q.e || q.x, x = q.x, p = (o) => (o.id[0] === 'f' ? fmt(o.px, FUTDP[o.sym] || 2) : usd(o.px)), h = !x && assetOf(a.id), pnl = x ? x.pnl : h ? h.pl : null, r = x ? x.r : h ? h.plr : null, d = (o) => tText(o.sec, false).replace(/ \d\d:\d\d$/, '');
-  return `<li><button type="button" class="row trip" data-i="${i}"><span class="l"><b>${esc(a.sym)}<span class="tag">${x ? '매도 완료' : '보유 중'}</span></b><span>${q.e ? `<em class="${q.e.side}">${q.e.side === 'buy' ? 'B' : 'S'}</em>${p(q.e)}` : ''}${x ? ` <em class="${x.side}">${x.side === 'buy' ? 'B' : 'S'}</em>${p(x)}` : ''}</span><span>${d(a)}${x && q.e ? ` ~ ${d(x)}` : ''} · ${esc(a.how)}</span></span><span class="r"><b class="${pnl != null ? cls(pnl) : ''}">${pnl != null ? sgnUsd(pnl) : '—'}</b><span class="${r != null ? rcls(r) : ''}">${r != null ? pct(r) : ''}</span></span></button></li>`;
+function layRsi(x) {
+  const on = cOn.rsi && !x.acct && LC.bars.length > 16, L = window.LightweightCharts;
+  document.querySelector('#v-chart .cwrap').classList.toggle('rsi', on);
+  if (!on) { if (LC.rsi) { LC.chart.removeSeries(LC.rsi); LC.rsi = null; LC.rsiKey = null; } return; }
+  if (!LC.rsi) {
+    LC.rsi = LC.chart.addSeries(L.LineSeries, { color: cssVar('--ma3'), lineWidth: 1.5, priceLineVisible: false, crosshairMarkerVisible: false, priceFormat: { type: 'custom', formatter: (v) => fmt(v, 0), minMove: 1 }, title: '', autoscaleInfoProvider: () => ({ priceRange: { minValue: 10, maxValue: 90 } }) }, 1);
+    for (const v of [70, 30]) LC.rsi.createPriceLine({ price: v, color: cssVar('--muted'), lineStyle: 2, lineWidth: 1, axisLabelVisible: false, title: '' });
+    const p = LC.chart.panes(); if (p[1]) { p[0].setStretchFactor(3); p[1].setStretchFactor(1); }
+  }
+  if (LC.rsiKey !== LC.key) { LC.rsi.setData(rsiOf(LC.bars, 14)); LC.rsiKey = LC.key; }
 }
-function statsHTML(list, port) {
-  const ex = list.filter((x) => x.exit), win = ex.filter((x) => x.pnl > 0), g = win.reduce((t, x) => t + x.pnl, 0), l = ex.filter((x) => x.pnl < 0).reduce((t, x) => t - x.pnl, 0);
-  const cell = (k, v, c) => `<div><span>${k}</span><b class="num ${c || ''}">${v}</b></div>`;
-  return `<div class="tv-st">${cell('끝난 매매', ex.length + '건')}${cell('승률', ex.length ? fmt(win.length / ex.length * 100, 0) + '%' : '—')}${cell('실현 손익', ex.length ? sgnUsd(g - l, 0) : '—', cls(g - l))}${cell('이익÷손실', l > 0 ? fmt(g / l, 2) : '—')}</div>`;
+const tkey = (m) => `${m.ms}|${m.side}|${m.px}`;
+function layMarks(x) {
+  LC.sig.lanes = x.acct ? { top: 48 } : null; LC.sig.zone = null;
+  if (x.acct) { LC.sig.set(cOn.sig ? acctMarks(LC.bars, barAt) : [], [], LC.c); return; }
+  const all = marksOf(x), bars = LC.bars, by = new Map(), links = [], ins = new Map();
+  for (const m of all) {
+    const i = barAt(bars, m.ms); if (i < 0) continue;
+    const b = bars[i], k = b.time + m.side, g = by.get(k);
+    if (g) { g.n++; g.items.push(m); g.pnl = (g.pnl || 0) + (m.pnl || 0); if (m.pnl != null) g.tail = sgnUsd(g.pnl, 0); }
+    else by.set(k, { time: b.time, low: b.low, high: b.high, side: m.side, px: m.px, n: 1, items: [m], pnl: m.pnl, key: tkey(m), tail: m.pnl != null ? (m.ret != null ? pct(m.ret, 1) : sgnUsd(m.pnl, 0)) : '' });
+    if (!m.out) ins.set(m.pair != null ? m.pair : 'x', { t: b.time, p: m.px });
+    else { const a = ins.get(m.pair != null ? m.pair : 'x'); if (a) links.push({ t0: a.t, p0: a.p, t1: b.time, p1: m.px, win: m.pnl > 0 }); }
+  }
+  const inn = all.filter((m) => !m.out).pop(), i0 = cOn.sig && x.held && x.entry > 0 && inn ? barAt(LC.bars, inn.ms) : -1;
+  if (i0 >= 0) LC.sig.zone = { t: bars[i0].time, p: x.entry, get px() { return LC && LC.x && LC.x.px > 0 ? LC.x.px : x.entry; }, get win() { return ((LC && LC.x && LC.x.pnl) || 0) >= 0; } };
+  LC.sig.set(cOn.sig ? [...by.values()].sort((a, b) => a.time - b.time) : [], cOn.sig ? links : [], LC.c);
 }
+function layLines(x) {
+  const L = window.LightweightCharts, want = [];
+  if ((x.held || x.acct) && x.entry > 0) want.push([x.entry, x.entryL || '평단', cssVar('--ink')]);
+  for (const r of (x.held && x.lines) || []) if (r && r.v > 0) want.push([r.v, r.l, /손절|낙인/.test(r.l) ? cssVar('--sell') : cssVar('--muted')]);
+  const sig = JSON.stringify(want);
+  if (LC.lineSig === sig && LC.lines.length === want.length) return;
+  for (const l of LC.lines) LC.main.removePriceLine(l);
+  LC.lines = want.map(([price, title, color]) => LC.main.createPriceLine({ price, title, color, lineWidth: 1, lineStyle: L.LineStyle.Dashed, axisLabelVisible: true, axisLabelColor: color === cssVar('--ink') ? cssVar('--tag') : color, axisLabelTextColor: '#fff' }));
+  LC.lineSig = sig; LC.refs = want.map((w) => w[0]);
+}
+function drawBars(x) {
+  const c = cBars[x.id + '|' + cIv], el = $('cMsg');
+  if (!c) return;
+  const key = [x.id, cIv, c.at, cType].join('|'), fresh = !LC || LC.view !== x.id + '|' + cIv;
+  el.hidden = c.bars.length > 1;
+  if (c.bars.length < 2) { el.textContent = c.err ? '차트를 받지 못했습니다. 잠시 뒤 다시 받습니다.' : '이 봉의 가격 기록이 없습니다.'; }
+  if (!LC) { el.hidden = false; el.textContent = '차트를 그리는 파일을 받지 못했습니다. 새로 고침해 주세요.'; return; }
+  if (LC.key !== key) {
+    const bars = c.bars.map((b) => Object.assign({}, b)), kind = x.acct ? 'base' : lineOnly(x) || cType === 'line' ? 'line' : 'candle';
+    LC.x = x; LC.bars = bars; LC.refs = null; LC.lineSig = null;
+    mainSeries(kind);
+    if (kind === 'base') LC.main.applyOptions({ baseValue: { type: 'price', price: x.entry } });
+    LC.main.setData(kind !== 'candle' ? bars.map((b) => ({ time: b.time, value: b.close })) : bars);
+    LC.vol.setData(bars.some((b) => b.volume > 0) && !x.index ? bars.map((b) => ({ time: b.time, value: b.volume, color: alpha(b.close >= b.open ? LC.c.up : LC.c.down, 0.38) })) : []);
+    LC.ma.forEach((s, i) => s.setData(x.acct ? [] : smaOf(bars, MAS[i][0])));
+    LC.chart.timeScale().applyOptions({ timeVisible: !isDay() });
+    LC.key = key;
+  }
+  LC.x = x;
+  LC.vol.applyOptions({ visible: cOn.vol }); LC.ma.forEach((s) => s.applyOptions({ visible: cOn.ma }));
+  layLines(x); layMarks(x); layRsi(x); liveBar(x);
+  if (fresh) { LC.view = x.id + '|' + cIv; homeView(); }
+  if (cFocus) { const f = cFocus; cFocus = null; focusTrade(f); }
+  if (fresh) LC.at = null;
+  legend(LC.at); head(x);   // the bar under the finger or the mouse stays read out while prices tick
+}
+function homeView() {
+  if (LC.x && LC.x.acct) { LC.chart.priceScale('right').applyOptions({ autoScale: true }); LC.chart.timeScale().setVisibleLogicalRange({ from: -0.6, to: LC.bars.length - 0.2 }); return; }
+  const n = LC.bars.length, w = $('cBox').clientWidth || 360, show = Math.round((w - 60) / (wide() ? 8 : 6.5));
+  LC.chart.priceScale('right').applyOptions({ autoScale: true });
+  LC.chart.timeScale().setVisibleLogicalRange({ from: Math.max(-2, n - show), to: n + (wide() ? 9 : 5) });
+}
+// the price now moves the last candle, while its market trades
+function liveBar(x) {
+  if (!LC || !LC.main || !LC.bars.length || !(x.px > 0) || !x.liveAt || (x.src.reg && !marketOpen() && cIv !== 'D' && cIv !== 'W')) return;   // after the close only the day's own bar takes the closing price
+  const b = LC.bars[LC.bars.length - 1], t = barAt(LC.bars, x.liveAt) === LC.bars.length - 1 && nySec(x.liveAt) >= b.time;
+  if (!t || Math.abs(x.px / b.close - 1) > 0.25) return;
+  b.close = x.px; b.high = Math.max(b.high, x.px); b.low = Math.min(b.low, x.px);
+  LC.main.update(LC.kind !== 'candle' ? { time: b.time, value: b.close } : b);
+}
+function legend(time) {
+  const el = $('cLeg'); if (!el || !LC || !LC.x) return;
+  const bars = LC.bars, i = time == null ? bars.length - 1 : bars.findIndex((b) => b.time === time), b = bars[i], x = LC.x;
+  if (!b) { el.innerHTML = ''; return; }
+  const p = x.acct ? { close: x.entry } : bars[i - 1], ch = p ? b.close / p.close - 1 : 0, k = cls(ch * 100), v = (n) => `<b class="${k}">${esc(fmt(n, x.dp))}</b>`;
+  const mas = cOn.ma && !x.acct ? MAS.map(([n, c]) => { if (i < n - 1) return ''; let s = 0; for (let j = i - n + 1; j <= i; j++) s += bars[j].close; return `<span style="color:var(${c})">${n} ${esc(fmt(s / n, x.dp))}</span>`; }).join('') : '';
+  el.innerHTML = `<div>${time != null ? `<span>${esc(barLabel(b.time, isDay()))}</span>` : ''}${LC.kind !== 'candle' ? v(b.close) : `<span>시 ${v(b.open)}</span><span>고 ${v(b.high)}</span><span>저 ${v(b.low)}</span><span>종 ${v(b.close)}</span>`}<b class="${k}">${pct(ch)}</b></div>${mas ? `<div>${mas}</div>` : ''}${LC.rsi ? (() => { const q = rsiOf(bars, 14).find((v) => v.time === b.time); return q ? `<div><span style="color:var(--ma3)">RSI ${fmt(q.value, 0)}</span></div>` : ''; })() : ''}`;
+}
+async function loadBars(x, force) {
+  if (x.acct) { const at = [S.built, CV && CV.at].join(), k = 'port|' + cIv; if (!cBars[k] || cBars[k].at !== at) cBars[k] = { at, bars: acctBars(cIv) }; drawBars(x); return; }
+  const iv = cIv, key = x.id + '|' + iv, c = cBars[key], age = c ? Date.now() - c.at : Infinity;
+  if (c) drawBars(x); else { const m = $('cMsg'); if (m) { m.hidden = false; m.textContent = '차트를 불러오는 중입니다'; } }
+  if (loadBars.busy === key || age < (c && c.err ? 15e3 : iv === '5m' ? 60e3 : iv === '30m' || iv === '1h' ? 180e3 : 600e3)) return;
+  loadBars.busy = key;
+  try { const bars = await fetchBars(x, iv); if (bars.length || !c) cBars[key] = { at: Date.now(), bars }; else c.at = Date.now(); }
+  catch (e) { if (!c) cBars[key] = { at: Date.now(), bars: [], err: true }; }
+  finally { if (loadBars.busy === key) loadBars.busy = null; }
+  const y = curSym();
+  if (viewKey() === 'chart' && y && y.id === x.id && cIv === iv) drawBars(y);
+}
+
+// ── picking a trade: its label is outlined and its card shows over the position
+function pickTrade(key) { cPick = key; if (LC) LC.sig.pick(key); renderPos(curSym()); if ($('cTrades')) $('cTrades').querySelectorAll('[data-t]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.t === key))); }
+function focusTrade(ms) {
+  if (!LC) return;
+  const m = LC.sig.marks.find((q) => q.items.some((t) => Math.abs(t.ms - ms) < 6e4)), i = barAt(LC.bars, ms);
+  if (i < 0) return;
+  const r = LC.chart.timeScale().getVisibleLogicalRange(), n = r ? r.to - r.from : 60;
+  if (!r || i < r.from + n * 0.08 || i > r.to - n * 0.08) LC.chart.timeScale().setVisibleLogicalRange({ from: i - n * 0.6, to: i + n * 0.4 });
+  pickTrade(m ? m.key : null);
+}
+const qtyText = (m) => (m.qty != null ? `${m.unit === '개' ? fmt(m.qty, 4) : m.qty.toLocaleString()}${m.unit}` : m.amount != null ? usd(m.amount, 0) : '');
+const whenText = (ms) => { const d = etDate(ms); return `${md(d)} ${clock(new Date(ms).toISOString())}`; };
+function renderPos(x) {
+  const el = $('cPos'); if (!el || !x) return;
+  const g = cPick && LC ? LC.sig.marks.find((q) => q.key === cPick) : null;
+  if (g) {
+    el.className = 'cpos card';
+    el.innerHTML = g.items.map((m) => `<div class="tc"><div class="tc-h">${sideChip(m.side)}${m.x ? (m.x.nochart ? `<b>${esc(symCode(m.x))}</b>` : `<a href="${chartHref(m.x.id, m.ms)}">${esc(symCode(m.x))}</a>`) : ''}<b>${esc(pxText(m.x || x, m.px))}</b><span>${esc(qtyText(m))}</span>${m.pnl != null ? `<b class="r ${cls(m.pnl)}">${sgnUsd(m.pnl)}${m.ret != null ? ` <small>${pct(m.ret)}</small>` : ''}</b>` : ''}</div><p class="tc-w">${esc(whenText(m.ms))}${m.how ? ' · ' + esc(m.how) : ''}</p>${m.why ? `<p>${esc(m.why)}</p>` : ''}</div>`).join('') + '<button type="button" class="tc-x" aria-label="닫기">닫기</button>';
+    el.querySelector('.tc-x').addEventListener('click', () => pickTrade(null));
+    return;
+  }
+  el.className = 'cpos';
+  if (x.acct) { el.innerHTML = `<div class="ps"><span class="ps-n"><b>총 손익</b><span>시작 ${usd(S.capital, 0)}</span></span><span class="ps-p"><b class="${cls(x.pnl)}">${sgnUsd(x.pnl)}</b><span class="${cls(x.pnl)}">${pct(x.plr)}</span></span></div>`; return; }
+  const kv2 = (k, v, c) => `<div><span>${k}</span><b class="${c || ''}">${v}</b></div>`;
+  if (x.held) {
+    const short = /공매도|매도/.test(x.tag || ''), stop = (x.lines || []).find((l) => l && /손절/.test(l.l)), gap = stop && x.px > 0 ? stop.v / x.px - 1 : null;
+    el.innerHTML = `<div class="ps">${sideChip(short ? 'sell' : 'buy')}<span class="ps-n"><b>${short ? '매도 보유 중' : '보유 중'}</b><span>${esc(String(x.sub || '').split(' · ').slice(-1)[0])}</span></span>${x.pnl != null ? `<span class="ps-p"><b class="${cls(x.pnl)}">${sgnUsd(x.pnl)}</b><span class="${cls(x.pnl)}">${x.plr != null ? pct(x.plr) : ''}</span></span>` : ''}</div>
+      <div class="pk">${x.entry > 0 ? kv2(esc(x.entryL || '평단'), esc(pxText(x, x.entry))) : ''}${kv2('현재가', esc(pxText(x, x.px)))}${stop ? kv2('손절', `${esc(pxText(x, stop.v))}${gap != null ? ` <small>${pct(gap, 1)}</small>` : ''}`) : ''}</div>`;
+  } else if (x.closed) {
+    const T = marksOf(x), last = T[T.length - 1], sum = T.reduce((a, m) => a + (m.pnl || 0), 0);
+    el.innerHTML = `<div class="ps">${last ? sideChip(last.side, true) : ''}<span class="ps-n"><b>매매 끝</b><span>${last ? esc(whenText(last.ms)) : ''}</span></span><span class="ps-p"><b class="${cls(sum)}">${sgnUsd(sum)}</b><span>실현 손익</span></span></div>`;
+  } else el.innerHTML = '<div class="ps"><span class="ps-n"><b>비교용 지수</b><span>이 지수는 사고팔지 않습니다</span></span></div>';
+}
+
+// ── the lists under (or beside) the chart
+const dayChg = (x) => { const q = x.src && x.src.k === 'cnbc' ? LQ[x.src.sym] : null; if (q && q.prev > 0 && q.px > 0) return q.px / q.prev - 1;
+  const c = x.src && x.src.reg && cBars[x.id + '|D'], b = c && c.bars, n = b ? b.length : 0; return n > 1 ? b[n - 1].close / b[n - 2].close - 1 : null; };   // before its quote comes: the last two closes
+function symRow(x, on) {
+  const d = dayChg(x), T = x.index || x.acct ? [] : marksOf(x), last = T[T.length - 1], sum = x.closed ? T.reduce((a, m) => a + (m.pnl || 0), 0) : x.pnl;
+  const side = x.held ? (/공매도|매도/.test(x.tag || '') ? 'sell' : 'buy') : last ? last.side : null;
+  return `<button type="button" class="sy" data-s="${esc(x.id)}" aria-pressed="${on}"><span class="sy-c">${side ? sideChip(side, x.closed) : ''}</span><span class="sy-n"><b>${esc(symCode(x))}</b><span>${esc(x.closed && last ? `${md(etDate(last.ms))} 매매 끝` : symFull(x))}</span></span>
+    <span class="sy-p"><b>${esc(pxText(x, x.px))}</b><span>${d != null ? `<i class="${rcls(d)}">${pct(d)}</i>` : ''}${sum != null && !x.index ? `<i class="${cls(sum)}">${sgnUsd(sum, 0)}</i>` : ''}</span></span></button>`;
+}
+function renderSyms(list, x) {
+  const el = $('cSyms'); if (!el) return;
+  const G = [['내 계좌', list.filter((q) => q.acct)], ['보유 중', list.filter((q) => q.held).sort((a, b) => (b.val || 0) - (a.val || 0))], ['매매 끝난 종목', list.filter((q) => q.closed).sort((a, b) => b.at - a.at)], ['지수', list.filter((q) => q.index)]];
+  const h = G.filter((g) => g[1].length).map(([n, L]) => `<h3>${n} <span>${L.length}</span></h3>${L.map((q) => symRow(q, q.id === x.id)).join('')}`).join('');
+  if (el._h !== h) { const top = el.scrollTop; el.innerHTML = h; el._h = h; el.scrollTop = top; }
+}
+// what the finished trades come to
+function tradeStats(T) {
+  const E = T.filter((m) => m.pnl != null), win = E.filter((m) => m.pnl > 0), g = win.reduce((a, m) => a + m.pnl, 0), l = E.filter((m) => m.pnl < 0).reduce((a, m) => a - m.pnl, 0);
+  if (!E.length) return '';
+  const c = (k, v, q) => `<div><span>${k}</span><b class="${q || ''}">${v}</b></div>`;
+  return `<div class="tst num">${c('끝난 매매', E.length + '건')}${c('이긴 비율', fmt(win.length / E.length * 100, 0) + '%')}${c('실현 손익', sgnUsd(g - l, 0), cls(g - l))}${c('이익÷손실', l > 0 ? fmt(g / l, 2) : '—')}</div>`;
+}
+function renderTrades(x) {
+  const el = $('cTrades'); if (!el) return;
+  const T = marksOf(x).slice().reverse(), groups = LC ? LC.sig.marks : [];
+  const h = T.length ? tradeStats(T) + T.map((m) => { const g = groups.find((q) => q.items.some((t) => tkey(t) === tkey(m))); return `<button type="button" class="tr" data-ms="${m.ms}"${m.x && !m.x.nochart ? ` data-go="${esc(m.x.id)}"` : ''} data-t="${esc(g ? g.key : tkey(m))}" aria-pressed="${!!g && g.key === cPick}">${sideChip(m.side)}<span class="tr-n"><b>${m.x ? esc(symCode(m.x)) + ' ' : ''}${esc(pxText(m.x || x, m.px))}</b><span>${esc(whenText(m.ms))} · ${esc(qtyText(m))}</span></span><span class="tr-p">${m.pnl != null ? `<b class="${cls(m.pnl)}">${sgnUsd(m.pnl)}</b><span class="${cls(m.pnl)}">${m.ret != null ? pct(m.ret) : ''}</span>` : `<span>${esc(m.how)}</span>`}</span></button>`; }).join('')
+    : '<p class="empty-row">이 종목은 아직 사고판 기록이 없습니다.</p>';
+  if (el._h !== h) { el.innerHTML = h; el._h = h; }
+}
+function renderInfo(x) {
+  const el = $('cInfo'); if (!el) return;
+  const rows = (x.rows || []).filter(Boolean).map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('');
+  if (x.acct) { const a = '<p class="empty-row">계좌 구성과 기간별 그래프는 계좌 화면에 있습니다. 매매기록에서 한 건을 누르면 그 종목 차트로 갑니다.</p>'; if (el._h !== a) { el.innerHTML = a; el._h = a; } return; }
+  const h = (rows ? `<div class="ainfo">${rows}</div>` : `<p class="empty-row">${x.index ? '계좌와 견줘 보는 지수입니다.' : '지금은 들고 있지 않은 종목입니다. 매매기록에서 사고판 자리를 볼 수 있습니다.'}</p>`)
+    + (x.why ? `<h3>산 이유</h3><p class="awhy">${esc(x.why)}</p>` : '') + infoHTML(x) + (x.note ? `<p class="lnote">${esc([x.chartName, x.note].filter(Boolean).join(' · '))}</p>` : '');
+  if (el._h !== h) { el.innerHTML = h; el._h = h; }
+}
+function setTab(t) {
+  cTab = t;
+  document.querySelectorAll('#v-chart .ctabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.t === t)));
+  const w = wide();
+  $('cSyms').hidden = !w && t !== 'syms'; $('cTrades').hidden = w ? t === 'info' : t !== 'trades'; $('cInfo').hidden = t !== 'info';
+}
+function head(x) {
+  const d = dayChg(x), px = x.px > 0 ? x.px : LC && LC.view === x.id + '|' + cIv && LC.bars.length ? LC.bars[LC.bars.length - 1].close : null;
+  $('cName').innerHTML = `<b>${esc(symCode(x))}</b><span>${esc(symFull(x))}</span>`;
+  $('cPx').innerHTML = `<b>${esc(pxText(x, px))}</b><span class="${d != null ? rcls(d) : ''}">${d != null ? pct(d) : esc(x.grp || '')}</span>`;
+}
+
+// ── the screen
+function buildChart(el) {
+  const ic = (p) => `<svg viewBox="0 0 20 20" aria-hidden="true">${p}</svg>`;
+  el.innerHTML = `<div class="cmain"><header class="chead"><a class="cback" id="cBack" href="#account" aria-label="뒤로" hidden>${ic('<path d="M12.5 4 6.5 10l6 6"/>')}</a>
+      <button type="button" class="cname" id="cName" aria-label="종목 고르기"></button><div class="cpx num" id="cPx"></div></header>
+    <div class="cbar" role="toolbar" aria-label="차트 설정"><div class="ivs" role="group" aria-label="봉 간격">${IVS.map(([k, l]) => `<button type="button" data-iv="${k}" aria-pressed="${k === cIv}">${l}</button>`).join('')}</div>
+      <div class="opts"><button type="button" data-o="sig" aria-pressed="${cOn.sig}">BUY·SELL</button><button type="button" data-o="type" aria-pressed="${cType === 'line'}" aria-label="선 차트로 보기">선</button><button type="button" data-o="ma" aria-pressed="${cOn.ma}">이평</button><button type="button" data-o="vol" aria-pressed="${cOn.vol}">거래량</button><button type="button" data-o="rsi" aria-pressed="${cOn.rsi}">RSI</button></div></div>
+    <div class="cwrap"><div id="cBox"></div><div class="cleg num" id="cLeg"></div><p class="cmsg" id="cMsg" hidden></p><button type="button" class="chome cfull" id="cFull" aria-label="전체 화면">${ic('<path d="M3 8V3h5M12 3h5v5M17 12v5h-5M8 17H3v-5"/>')}</button><button type="button" class="chome" id="cHome" aria-label="처음 위치로">${ic('<path d="M4 4v12M8 10h9M13 6l4 4-4 4"/>')}</button></div>
+    <div class="cpos" id="cPos"></div>
+    <div class="ctabs" role="tablist"><button type="button" role="tab" data-t="syms">종목</button><button type="button" role="tab" data-t="trades">매매기록</button><button type="button" role="tab" data-t="info">정보</button></div>
+    <div class="clist" id="cTrades"></div><div class="clist" id="cInfo"></div></div>
+    <aside class="cside" id="cSyms" aria-label="종목 목록"></aside>`;
+  el.querySelectorAll('.ivs button').forEach((b) => b.addEventListener('click', () => { cIv = b.dataset.iv; lsSet('pt.iv', cIv); renderChart(); }));
+  el.querySelectorAll('.opts button').forEach((b) => b.addEventListener('click', () => {
+    const o = b.dataset.o;
+    if (o === 'type') { cType = cType === 'line' ? 'candle' : 'line'; lsSet('pt.ctype', cType); b.setAttribute('aria-pressed', String(cType === 'line')); }
+    else { cOn[o] = !cOn[o]; lsSet('pt.' + o, cOn[o] ? '1' : '0'); b.setAttribute('aria-pressed', String(cOn[o])); if (o === 'sig') cPick = null; }
+    const x = curSym(); if (x) { drawBars(x); renderPos(x); }
+  }));
+  el.querySelectorAll('.ctabs button').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.t)));
+  $('cName').addEventListener('click', () => { if (!wide()) { setTab('syms'); el.querySelector('.ctabs').scrollIntoView({ behavior: 'smooth', block: 'start' }); } });
+  $('cSyms').addEventListener('click', (e) => { const b = e.target.closest('[data-s]'); if (!b) return; location.replace(chartHref(b.dataset.s)); if (!wide()) window.scrollTo({ top: 0, behavior: 'smooth' }); });
+  $('cFull').addEventListener('click', () => fullChart());
+  $('cTrades').addEventListener('click', (e) => { const b = e.target.closest('[data-ms]'); if (!b) return; if (b.dataset.go) { location.hash = chartHref(b.dataset.go, b.dataset.ms); return; } focusTrade(+b.dataset.ms); if (!wide()) window.scrollTo({ top: 0, behavior: 'smooth' }); });
+  $('cHome').addEventListener('click', () => { if (LC) homeView(); });
+  $('cBack').addEventListener('click', (e) => { e.preventDefault(); history.back(); });
+  setTab(wide() ? 'trades' : cTab);
+  mkChart();
+}
+// the chart alone on the whole screen; Escape or the same button closes it
+function fullChart(on) {
+  const m = document.querySelector('#v-chart .cmain'); if (!m) return;
+  const v = on == null ? !m.classList.contains('full') : on;
+  if (v === m.classList.contains('full')) return;
+  m.classList.toggle('full', v); document.documentElement.classList.toggle('c-full', v);
+  $('cFull').setAttribute('aria-label', v ? '전체 화면 닫기' : '전체 화면'); $('cFull').setAttribute('aria-pressed', String(v));
+  if (LC) LC.chart.applyOptions({ handleScroll: { vertTouchDrag: v } });
+}
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') fullChart(false); });
 function renderChart() {
   const el = $('v-chart');
-  if (!S || !S.account || !el) return;
-  const h = (location.hash || '').slice(1);
-  if (h.startsWith('t/')) tvId = decodeURIComponent(h.slice(2));
-  const list = chartList();
-  if (tvId !== 'port' && !list.some((x) => x.id === tvId)) tvId = 'port';
-  if (!el.firstChild) el.innerHTML = '<div class="tv-syms" role="group" aria-label="볼 차트"></div><div class="tv-head"></div><div id="tvRoot"></div><div class="tv-below"></div>';
-  if (!TV || TV.id !== tvId) { if (TV) TV.destroy(); TV = new Terminal($('tvRoot'), tvId); }
-  else { const tr = tvId === 'port' ? allTrades() : tradesOf(tvId); if (TV.trades !== tr && TV.chart) { TV.trades = tr; TV.sel = null; if (TV.port) { const r = acctBars(TV.tf()); TV.bars = r.bars; TV.main.setData(r.bars.map(TV.pt)); } TV.marks(); } }
-  const S1 = el.querySelector('.tv-syms'), sl = S1.scrollLeft;
-  S1.innerHTML = [{ id: 'port', short: '포트폴리오' }].concat(list).map((x) => { const tr = x.closed ? tradesOf(x.id).filter((q) => q.exit).reduce((t, q) => t + q.pnl, 0) : null; return `<button type="button" data-id="${esc(x.id)}" aria-pressed="${x.id === tvId}"><b>${esc((x.short || x.title) + (x.id === 'f:MBT' ? ' 선물' : ''))}</b><span class="num" data-ls="${esc(x.id)}">${x.closed ? `<i class="${cls(tr)}">${sgnUsd(tr, 0)}</i>` : ''}</span></button>`; }).join('');
-  S1.scrollLeft = sl;
-  S1.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => openChart(b.dataset.id)));
-  const on = S1.querySelector('[aria-pressed="true"]');
-  if (on && (on.offsetLeft < S1.scrollLeft || on.offsetLeft + on.offsetWidth > S1.scrollLeft + S1.clientWidth)) S1.scrollLeft = on.offsetLeft - 16;
-  const tr = tvId === 'port' ? allTrades() : tradesOf(tvId), trips = roundTrips(tr), box = el.querySelector('.tv-below');
-  box.innerHTML = `${statsHTML(tr)}<div class="band"></div><h2>매매 기록 <span class="count">${trips.length}</span></h2>${trips.length ? `<p class="lnote">누르면 차트에서 산 자리와 판 자리를 보여 줍니다.</p><ul class="list">${trips.map((q, i) => tripHTML(q, i)).join('')}</ul>` : '<p class="empty-row">이 자산의 매매 기록이 없습니다.</p>'}`
-    + `<p class="lnote">B·S는 연습 계좌의 실제 체결 기록이고, 봉은 CNBC(코인은 Kraken) 가격이며 시각은 미국 동부 기준입니다. ${tvId[0] === 'f' ? '선물은 근월물을 이은 차트라 체결한 월물의 가격과 다를 수 있습니다. ' : ''}주식은 분할만 반영되고 배당은 빠져 있습니다. 차트: <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView</a> Lightweight Charts™</p>`;
-  box.querySelectorAll('.trip').forEach((b) => b.addEventListener('click', () => { const q = trips[+b.dataset.i], x = q.x || q.e; if (tvId === 'port' && chartList().some((c) => c.id === x.id)) { tvPos.go = x; openChart(x.id); } else TV.focus(x); }));
-  chartLive();
+  if (!S || !el) return;
+  if (!el.dataset.built) { el.dataset.built = '1'; buildChart(el); }
+  const list = symList(), x = curSym(list), h = hashSym();
+  if (!x) { $('cMsg').hidden = false; $('cMsg').textContent = '아직 보여 드릴 종목이 없습니다.'; return; }
+  if (cId !== x.id) { cId = x.id; cPick = null; if (LC) LC.sig.pick(null); lsSet('pt.sym', x.id); }
+  if (h && h.ms && renderChart.done !== location.hash) { cFocus = h.ms; renderChart.done = location.hash; }
+  if (!ivsOf(x).includes(cIv)) cIv = 'D';
+  el.querySelectorAll('.opts button').forEach((b) => { b.hidden = !!x.acct && b.dataset.o !== 'sig'; });
+  el.querySelectorAll('.ivs button').forEach((b) => { b.hidden = !!x.acct && !ivsOf(x).includes(b.dataset.iv); b.textContent = x.acct && b.dataset.iv === '5m' ? '최근 하루' : x.acct && b.dataset.iv === 'D' ? '전체' : IVS.find((q) => q[0] === b.dataset.iv)[1]; b.setAttribute('aria-pressed', String(b.dataset.iv === cIv)); b.disabled = !ivsOf(x).includes(b.dataset.iv); });
+  $('cBack').hidden = !aBack;
+  $('cBox').setAttribute('role', 'img'); $('cBox').setAttribute('aria-label', `${symCode(x)} 가격 차트, 매매 표시 ${marksOf(x).length}개`);
+  loadBars(x);
+  head(x); renderPos(x); renderSyms(list, x); renderTrades(x); renderInfo(x);
 }
+// every live price: the head, the position, the list and the last candle
 function chartLive() {
-  if (!TV) return;
-  TV.live();
-  if (tvPos.go && TV.id === tvPos.go.id && TV.chart) { const x = tvPos.go; tvPos.go = null; const y = tradesOf(TV.id).find((q) => q.ms === x.ms && q.side === x.side) || x; TV.focus(y); }
-  const el = $('v-chart'), x = TV.x(), hd = el.querySelector('.tv-head');
-  if (!x || !hd) return;
-  const b = TV.bars, z = b && b[b.length - 1], pv = b && b.length > 1 ? b[b.length - 2].c : null;
-  let html;
-  if (TV.port) { const t = totalNow(); html = `<span class="nm">내 포트폴리오<small>시작 ${usd(S.capital, 0)}</small></span><span class="pv num"><b>${usd(t)}</b><span class="${cls(t - S.capital)}">${sgnUsd(t - S.capital)} (${pct(t / S.capital - 1)})</span></span>`; }
-  else { const px = x.px > 0 ? x.px : z ? z.c : null, dayR = isDay(TV.tf()) && TV.tf() === '1d' && pv ? px / pv - 1 : null; html = `<span class="nm">${esc(x.title)}${x.tag ? `<span class="tag">${esc(x.tag)}</span>` : x.closed ? '<span class="tag">보유 안 함</span>' : ''}<small>${esc(String(x.name).replace(x.title + ' · ', ''))}</small></span><span class="pv num"><b>${pxText(x, px)}</b>${x.pl != null ? `<span class="${cls(x.pl)}">내 손익 ${sgnUsd(x.pl)}${x.plr != null ? ` (${pct(x.plr)})` : ''}</span>` : dayR != null ? `<span class="${rcls(dayR)}">${pct(dayR)}</span>` : ''}</span>`; }
-  if (hd.innerHTML !== html) hd.innerHTML = html;
-  const M = new Map(assetList().map((q) => [q.id, q]));
-  el.querySelectorAll('[data-ls]').forEach((s) => { const q = M.get(s.dataset.ls), id = s.dataset.ls, r = id === 'port' ? totalNow() / S.capital - 1 : q ? q.plr : null; if (r != null) { const t = `<i class="${rcls(r)}">${pct(r)}</i>`; if (s.innerHTML !== t) s.innerHTML = t; } });
+  if (!$('v-chart').dataset.built) return;
+  const list = symList(), x = curSym(list);
+  if (!x || x.id !== cId) return;
+  head(x); if (!cPick) renderPos(x); renderSyms(list, x);
+  if (LC && LC.view === x.id + '|' + cIv) { LC.x = x; layLines(x); liveBar(x); }
+  loadBars(x);
 }
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (TV) TV.full(true); if (aTV) aTV.full(true); } });
-window.addEventListener('resize', () => { const c = cv('--up'); if (c !== tvPos.up) { tvPos.up = c; if (TV && TV.chart) TV.build(false); if (aTV && aTV.chart) aTV.build(false); } });   // the 색 button
+window.addEventListener('updown', () => { if (!$('v-chart').dataset.built) return; mkChart(); if (viewKey() === 'chart') renderChart(); });
+window.matchMedia('(min-width: 1024px)').addEventListener('change', () => { if ($('v-chart').dataset.built) setTab(wide() ? 'trades' : 'syms'); });
 
-// ── the account screen's own chart: the same library, over the period chosen there; a drag reads any point
-let hero = null, heroEl = null;
-const dropHero = () => { if (hero) { hero.chart.remove(); hero = null; } };
-function heroChart(el, lines, o) {                        // lines: [{data:[{t,v}], color, w, base?}]
-  if (hero && (heroEl !== el || !el.isConnected || hero.key !== o.key)) { hero.chart.remove(); hero = null; }
-  const L = LightweightCharts;
-  if (!hero) {
-    el.innerHTML = ''; heroEl = el;
-    const chart = L.createChart(el, chartOpts({ handleScroll: false, handleScale: false, localization: { locale: 'ko-KR', timeFormatter: (t) => tText(t, o.day) } }));
-    chart.applyOptions({ rightPriceScale: { scaleMargins: o.marks ? { top: 0.24, bottom: 0.32 } : { top: 0.12, bottom: 0.12 } }, timeScale: { timeVisible: !o.day, rightOffset: 0, fixLeftEdge: true, fixRightEdge: true } });
-    hero = { chart, key: o.key, s: lines.map((l) => { const fm = o.pct ? { type: 'custom', formatter: (v) => pct(v / 100), minMove: 0.01 }   : { type: 'custom', formatter: (v) => fmt(v, 0), minMove: 1 }, up = cv('--up'), dn = cv('--down');
-      return l.base != null ? (o.candle ? chart.addSeries(L.CandlestickSeries, { upColor: up, downColor: dn, wickUpColor: up, wickDownColor: dn, borderVisible: false, priceFormat: fm })
-        : chart.addSeries(L.BaselineSeries, { topLineColor: up, bottomLineColor: dn, topFillColor1: alpha(up, 0.28), topFillColor2: alpha(up, 0.02), bottomFillColor1: alpha(dn, 0.02), bottomFillColor2: alpha(dn, 0.28), lineWidth: 2, priceFormat: fm, priceLineVisible: false }))
-        : chart.addSeries(L.LineSeries, { color: l.color, lineWidth: l.w || 2, priceFormat: fm, priceLineVisible: false }); }) };
-    if (o.marks) { hero.layer = new TradeLayer(); hero.layer.lanes = 18; hero.s[0].attachPrimitive(hero.layer); }
-    if (o.base != null) hero.pl = hero.s[0].createPriceLine({ price: o.base, color: cv('--muted'), lineStyle: 2, lineWidth: 1, axisLabelVisible: false, title: '' });
+// ── a new fill while the app is open: BUY or SELL at the top of the screen; tapping it opens the chart at that trade
+function newFills() {
+  const all = allMarks().filter((m) => !m.x.nochart).map((m) => ({ x: m.x, m }));
+  const top = all.length ? all[all.length - 1].m.ms : 0, seen = +lsGet('pt.seen', 0);
+  if (top > seen) lsSet('pt.seen', String(top));
+  if (!seen) return;
+  for (const { x, m } of all.filter((q) => q.m.ms > seen).slice(-3)) {
+    const a = document.createElement('a');
+    a.className = 'toast ' + m.side; a.href = chartHref(x.id, m.ms); a.setAttribute('role', 'status');
+    a.innerHTML = `${sideChip(m.side)}<b>${esc(symCode(x))}</b><span>${esc(pxText(x, m.px))} · ${esc(qtyText(m))}</span>${m.pnl != null ? `<b class="${cls(m.pnl)}">${sgnUsd(m.pnl, 0)}</b>` : ''}`;
+    $('toasts').appendChild(a); a.addEventListener('click', () => a.remove()); setTimeout(() => a.remove(), 12000);
   }
-  lines.forEach((l, i) => { hero.s[i].setData(o.candle && l.base != null ? l.data.map((q) => ({ time: q.t, open: q.o, high: q.h, low: q.l, close: q.v })) : l.data.map((q) => ({ time: q.t, value: q.v }))); if (l.base != null && !o.candle) hero.s[i].applyOptions({ baseValue: { type: 'price', price: l.base } }); });
-  if (hero.pl) hero.pl.applyOptions({ price: o.base });
-  const main = lines[0].data, bars = main.map((q) => ({ t: q.t, c: q.v, h: q.h, l: q.l }));
-  if (hero.layer) hero.layer.set(Object.assign({ sel: null }, badges(bars, allTrades(), !!o.candle), { pairs: [] }));
-  hero.chart.timeScale().fitContent();
-  const ts = hero.chart.timeScale(), at = (e) => { const r = el.getBoundingClientRect(), k = ts.coordinateToLogical(e.clientX - r.left); if (k == null) return; const i = Math.max(0, Math.min(main.length - 1, Math.round(k))); el.dataset.scrub = '1'; hero.chart.setCrosshairPosition(main[i].v, main[i].t, hero.s[0]); o.show(i); };
-  const reset = () => { delete el.dataset.scrub; if (hero) hero.chart.clearCrosshairPosition(); drawChart(); };
-  el.onpointerdown = at; el.onpointermove = (e) => { if (e.pointerType === 'mouse' || e.buttons) at(e); };
-  el.onpointerleave = reset; el.onpointercancel = reset; el.onpointerup = (e) => { if (e.pointerType !== 'mouse') reset(); };
 }

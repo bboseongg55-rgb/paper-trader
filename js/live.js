@@ -69,6 +69,7 @@ function quoteSyms() {
     if (dv.els.length) { out.add('.SPX'); out.add('.NDX'); }
     for (const f of dv.fut) if (FUTQ[f.key] && !FSUF[f.key + '|' + f.contract]) { out.add(FUTQ[f.key] + '.1'); out.add(FUTQ[f.key] + '.2'); }
   }
+  if (viewKey() === 'chart') for (const x of symList()) if (x.closed && x.src.reg) out.add(x.src.sym);   // the sold stocks in the chart's list
   return [...out];
 }
 async function pollQuotes() {
