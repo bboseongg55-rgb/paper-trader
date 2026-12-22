@@ -81,6 +81,7 @@ jobs:
         if: steps.mode.outputs.mode != 'session' && steps.mode.outputs.mode != 'probe' && steps.mode.outputs.mode != 'probe-assets' && steps.mode.outputs.mode != 'probe-more' && steps.mode.outputs.mode != 'macro-hist' && steps.mode.outputs.mode != 'probe-ix'
         run: |
           node tools/run.mjs
+          node tools/shadow_candidate.mjs || echo "shadow candidate not run"
           bash tools/save.sh "${{ steps.mode.outputs.mode }}"
       - name: Save probe
         if: steps.mode.outputs.mode == 'probe' || steps.mode.outputs.mode == 'probe-assets' || steps.mode.outputs.mode == 'probe-more' || steps.mode.outputs.mode == 'macro-hist' || steps.mode.outputs.mode == 'probe-ix'
