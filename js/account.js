@@ -249,7 +249,7 @@ function renderAccount() {
   const dv = S.deriv, cashAll = cashNow + (dv ? dv.cash - dv.margin - dv.optRisk : 0) + (funded() ? CV.usd : 0) + inTransit();
   const prevTotal = prevClose + (eqs.length > 1 ? otherAt(eqs[eqs.length - 2]) : 0);
   let h = `<div class="hero"><div class="hero-label">총 자산${hasCoin() ? ' (통합계좌)' : ''}</div><div class="hero-value num" id="heroValue">${bigUsd(total)}</div><div class="hero-change num" id="heroChange"></div></div>
-    <div class="chart"></div><ul class="legend" id="cmpLegend" hidden></ul>
+    <div class="chart hchart"></div><a class="hbig" href="#t/port">매매 타점 크게 보기</a><ul class="legend" id="cmpLegend" hidden></ul>
     <div class="periods" role="group" aria-label="기간">${[['day', '1일'], ['week', '1주'], ['month', '1달'], ['all', '전체'], ['custom', '직접']].map(([k, t]) => `<button type="button" data-p="${k}" aria-pressed="${period === k}">${t}</button>`).join('')}<i class="sep" aria-hidden="true"></i>
       <button type="button" class="ct" data-ht="line" aria-pressed="${hType === 'line'}" aria-label="선 차트"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 14l5-5 4 3 7-8"/></svg></button>
       <button type="button" class="ct" data-ht="candle" aria-pressed="${hType === 'candle'}" aria-label="캔들 차트"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 2v16M14 4v13"/><rect x="3.5" y="6" width="5" height="7" rx="1"/><rect x="11.5" y="8" width="5" height="5" rx="1"/></svg></button></div>`;

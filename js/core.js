@@ -19,8 +19,8 @@ const PB_LONG = { rt: '저항선 돌파 뒤 눌림목', lt: '장기(2년) 저항
 // the stock book's hedge: the inverse S&P 500 or US Treasuries (kind), chosen each evening (engine.js hedge team)
 const HEDGE = { inv: { sym: 'SH', name: 'S&P 500 인버스(SH)', does: 'S&amp;P 500이 내리면 이익' }, bond: { sym: 'IEF', name: '미국 10년 국채', does: '국채값이 오르면 이익(주식과 반대로 움직일 때)' } };
 const hedgeOf = (h) => HEDGE[(h && h.kind) || 'inv'] || HEDGE.inv;
-const VIEWS = ['account', 'fills', 'profit', 'team'];
-const TITLES = { account: '통합계좌', fills: '체결내역', profit: '수익', team: 'AI 운용' };
+const VIEWS = ['account', 'chart', 'fills', 'profit', 'team'];
+const TITLES = { account: '통합계좌', chart: '차트', fills: '체결내역', profit: '수익', team: 'AI 운용' };
 // NYSE full holidays and 1 PM early closes for any year, from the exchange's standing rules (unscheduled closures,
 // such as a national day of mourning, are not known in advance)
 function nyseCal(y) {
@@ -62,7 +62,7 @@ function setLive() {
 }
 
 // ── tabs
-const viewKey = () => { const h = (location.hash || '#account').slice(1); return h.startsWith('a/') ? 'asset' : VIEWS.includes(h) ? h : 'account'; };
+const viewKey = () => { const h = (location.hash || '#account').slice(1); return h.startsWith('a/') ? 'asset' : h.startsWith('t/') ? 'chart' : VIEWS.includes(h) ? h : 'account'; };
 function showView() {
   const v = viewKey();
   document.querySelectorAll('.tabbar a').forEach((a) => a.setAttribute('aria-current', a.dataset.v === (v === 'asset' ? 'account' : v) ? 'page' : 'false'));
@@ -70,6 +70,7 @@ function showView() {
   $('title').textContent = v === 'asset' ? (((S && assetOf(curAssetId())) || {}).short || ((S && assetOf(curAssetId())) || { title: '자산' }).title) : TITLES[v];
   if (v === 'account') drawChart();
   if (v === 'asset') renderAsset();
+  if (v === 'chart') renderChart(); else if (TV) TV.full(true);
   setLive();
 }
 // a holding's page opened from the list goes back to the same place in the list
@@ -100,7 +101,11 @@ function cryptoAt(ms) {                 // the crypto account's value at a time 
   if (!funded()) return 0;
   const pick = (list) => { let v = null; for (const [t, e] of list || []) { if (t <= ms) v = e; else break; } return v; };
   const m = CV.eqMin || [];
-  const v = m.length && ms >= m[0][0] ? pick(m) : pick(CV.eqHour);
+  const fine = m.length && ms >= m[0][0];
+  let v = fine ? pick(m) : pick(CV.eqHour);
+  // an hour's record holds its last value, so money that arrived later in that hour is in it already while the stock
+  // book's row at that minute still has it too: left out here, or it counts twice (2026-12-04, $22,737)
+  if (v != null && !fine) { let h = 0; for (const [t] of CV.eqHour || []) { if (t <= ms) h = t; else break; } for (const t of CV.transfers || []) if (t.t > ms && t.t < h + 3600e3) v -= t.amount; }
   if (v != null) return v;
   // before its first record: the account had just started again (the owner's reset), so its first value, not zero
   const f = m[0] || (CV.eqHour || [])[0];
@@ -153,16 +158,16 @@ function dailyWindow() {
 function series() {
   const a = S.account, eqs = a.equity;
   const prevClose = eqs.length > 1 ? eqs[eqs.length - 2].eq : S.capital;
-  const nowPt = (pts) => { if (hasCoin() && (period !== 'custom' || !range || range.to >= eqs[eqs.length - 1].date)) pts.push({ label: '지금', v: totalNow() }); return pts; };
+  const nowPt = (pts) => { if (hasCoin() && (period !== 'custom' || !range || range.to >= eqs[eqs.length - 1].date)) pts.push({ label: '지금', v: totalNow(), t: period === 'day' ? etSec(Date.now()) : Math.floor(etSec(Date.now()) / DAY) * DAY }); return pts; };
   if (period === 'day') {
-    const pts = (a.intraday || []).map((x) => ({ label: `${dLabel(S.asOf.date)} ${x.t}`, v: x.eq + (cryptoAt(etMs(S.asOf.date, x.t)) + derivAtT(x.t)) }));
+    const pts = (a.intraday || []).map((x) => ({ label: `${dLabel(S.asOf.date)} ${x.t}`, t: etSec(etMs(S.asOf.date, x.t)), v: x.eq + (cryptoAt(etMs(S.asOf.date, x.t)) + derivAtT(x.t)) }));
     const lastRow = eqs[eqs.length - 1];
-    if (pts.length >= 2 && !S.asOf.prov && lastRow.date === S.asOf.date) pts.push({ label: `${dLabel(lastRow.date)} 종가`, v: lastRow.eq + otherAt(lastRow) });
+    if (pts.length >= 2 && !S.asOf.prov && lastRow.date === S.asOf.date) pts.push({ label: `${dLabel(lastRow.date)} 종가`, t: etSec(etMs(lastRow.date, '16:00')), v: lastRow.eq + otherAt(lastRow) });
     if (pts.length >= 2) return { pts: nowPt(pts), base: prevClose + (eqs.length > 1 ? otherAt(eqs[eqs.length - 2]) : 0), name: S.asOf.prov ? '오늘' : '최근 거래일' };
   }
   const w = dailyWindow();
   if (!w) return { pts: [], base: 0, name: periodName(), none: true };
-  const pts = [w.before ? { label: `${dLabel(w.before.date)} 종가`, v: w.before.eq + otherAt(w.before) } : { label: '시작', v: S.capital }].concat(w.rows.map((e) => ({ label: rowLabel(e), v: e.eq + otherAt(e) })));
+  const pts = [w.before ? { label: `${dLabel(w.before.date)} 종가`, t: daySec(w.before.date), v: w.before.eq + otherAt(w.before) } : { label: '시작', t: daySec(w.rows[0].date) - DAY, v: S.capital }].concat(w.rows.map((e) => ({ label: rowLabel(e), t: daySec(e.date), v: e.eq + otherAt(e) })));
   return { pts: nowPt(pts), base: pts[0].v, name: periodName() };
 }
 function heroChange(v, base, when) {
@@ -192,14 +197,14 @@ function cmpSeries(keys) {
       const daily = C.daily || [], prevRow = daily.length > 1 ? daily[daily.length - 2] : null;
       const base = { acct: eqs.length > 1 ? eqs[eqs.length - 2].eq + otherAt(eqs[eqs.length - 2]) : S.capital };
       keys.forEach((k) => { base[k] = pick(C.prev, k) || pick(prevRow, k); });
-      const pts = rows.map((r) => { const o = { label: `${dLabel(S.asOf.date)} ${r.t}`, acct: r.eq + (cryptoAt(etMs(S.asOf.date, r.t)) + derivAtT(r.t)) }; keys.forEach((k) => { o[k] = pick(byT.get(r.t), k); }); return o; });
+      const pts = rows.map((r) => { const o = { label: `${dLabel(S.asOf.date)} ${r.t}`, t: etSec(etMs(S.asOf.date, r.t)), acct: r.eq + (cryptoAt(etMs(S.asOf.date, r.t)) + derivAtT(r.t)) }; keys.forEach((k) => { o[k] = pick(byT.get(r.t), k); }); return o; });
       return { pts, base, name: S.asOf.prov ? '오늘' : '최근 거래일', baseLabel: '전일 종가' };
     }
   }
   const w = dailyWindow();
   if (!w) return { pts: [], base: {}, name: periodName(), none: true };
   const byD = new Map((C.daily || []).map((r) => [r.date, r]));
-  const mk = (e, label) => { const o = { label: label || rowLabel(e), acct: e.eq + otherAt(e) }; keys.forEach((k) => { o[k] = pick(byD.get(e.date), k); }); return o; };
+  const mk = (e, label) => { const o = { label: label || rowLabel(e), t: daySec(e.date), acct: e.eq + otherAt(e) }; keys.forEach((k) => { o[k] = pick(byD.get(e.date), k); }); return o; };
   const all = (w.before ? [mk(w.before, `${dLabel(w.before.date)} 종가`)] : []).concat(w.rows.map((e) => mk(e)));
   // one common start: the first point where the account and every chosen index have a value
   let b = all.findIndex((p) => keys.every((k) => p[k] != null));
@@ -211,8 +216,7 @@ function cmpSeries(keys) {
 }
 function drawCompare(el, keys) {
   const sr = cmpSeries(keys), pts = sr.pts, lg = $('cmpLegend');
-  const W = Math.floor(el.clientWidth), H = Math.floor(el.clientHeight);
-  if (!W || !H) return;
+  if (!el.clientWidth) return;
   if (sr.none || !pts.length) { noDays(el); lg.hidden = true; return; }
   const lines = [{ k: 'acct', name: '내 계좌', col: 'var(--ink)', w: 2.4 }].concat(keys.map((k) => { const d = IDX().find((x) => x.k === k) || { name: k }; return { k, name: d.name, col: colOf(k), w: 2 }; }));
   const ret = (p, k) => (p && p[k] != null && sr.base[k] ? p[k] / sr.base[k] - 1 : null);
@@ -226,46 +230,19 @@ function drawCompare(el, keys) {
   setBig($('heroValue'), pts[end].acct);
   $('heroChange').innerHTML = heroChange(pts[end].acct, sr.base.acct, sr.name);
   legend(end, sr.name);
-  if (pts.length < 2) { el.innerHTML = '<div class="empty">비교할 기록이 아직 부족합니다</div>'; return; }
-  let lo = 0, hi = 0;
-  for (const p of pts) for (const l of lines) { const v = ret(p, l.k); if (v != null) { lo = Math.min(lo, v); hi = Math.max(hi, v); } }
-  const padV = (hi - lo) * 0.12 || 0.001; lo -= padV; hi += padV;
-  const L = 20, R = 20, T = 12, B = 30;
-  const x = (i) => L + (i / (pts.length - 1)) * (W - L - R);
-  const y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
-  const path = (k) => { let d = '', pen = false; pts.forEach((p, i) => { const v = ret(p, k); if (v == null) { pen = false; return; } d += (pen ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(v).toFixed(1); pen = true; }); return d; };
-  const order = lines.slice(1).concat(lines[0]);           // the account is drawn last, on top
-  const y0 = y(0).toFixed(1);
-  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" aria-hidden="true" focusable="false">
-    <line x1="${L}" x2="${W - R}" y1="${y0}" y2="${y0}" stroke-width="1" style="stroke:var(--line)"/>
-    ${order.map((l) => `<path d="${path(l.k)}" fill="none" stroke-width="${l.w}" stroke-linejoin="round" stroke-linecap="round" style="stroke:${l.col}"/>`).join('')}
-    <line class="cur" x1="0" x2="0" y1="${T}" y2="${H - B}" stroke-width="1" style="stroke:var(--muted);display:none"/>
-    ${order.map((l) => { const i = lastAt(l.k, end); return i < 0 ? '' : `<circle class="dot" data-k="${l.k}" cx="${x(i).toFixed(1)}" cy="${y(ret(pts[i], l.k)).toFixed(1)}" r="4" stroke-width="2" style="fill:${l.col};stroke:var(--bg)"/>`; }).join('')}
-    <text x="${L}" y="${H - 6}" class="cax">${esc(shortLabel(pts[0].label))}</text><text x="${W - R}" y="${H - 6}" text-anchor="end" class="cax">${esc(shortLabel(pts[end].label))}</text></svg>`;
+  if (pts.length < 2) { dropHero(); el.innerHTML = '<div class="empty">비교할 기록이 아직 부족합니다</div>'; return; }
+  const css = (c) => { const m = /var\((--[\w-]+)\)/.exec(c); return m ? cv(m[1]) : c; };
+  heroChart(el, lines.map((l) => ({ color: css(l.col), w: l.w > 2 ? 3 : 2, data: l.k === 'acct' ? pts.map((p) => ({ t: p.t, v: ret(p, l.k) * 100 })) : pts.filter((p) => ret(p, l.k) != null).map((p) => ({ t: p.t, v: ret(p, l.k) * 100 })) })),
+    { key: ['cmp', period, keys.map((k) => k + colOf(k)).join(), cv('--up')].join('|'), day: period !== 'day' || !((S.account.intraday || []).length >= 2), pct: true, base: 0,
+      show: (i) => { setBig($('heroValue'), pts[i].acct); $('heroChange').innerHTML = heroChange(pts[i].acct, sr.base.acct, pts[i].label); legend(i, pts[i].label); } });
   el.setAttribute('role', 'img');
   el.setAttribute('aria-label', `${sr.name} 수익률 비교: ` + lines.map((l) => { const j = lastAt(l.k, end); return `${l.name} ${j < 0 ? '기록 없음' : pct(ret(pts[j], l.k))}`; }).join(', '));
-  const svg = el.querySelector('svg'), cur = svg.querySelector('.cur'), dots = svg.querySelectorAll('.dot');
-  const at = (clientX) => {
-    const r = svg.getBoundingClientRect();
-    const i = Math.max(0, Math.min(end, Math.round(((clientX - r.left) / r.width * W - L) / (W - L - R) * end)));
-    cur.setAttribute('x1', x(i)); cur.setAttribute('x2', x(i)); cur.style.display = '';
-    dots.forEach((d) => { const v = ret(pts[i], d.dataset.k); d.style.display = v == null ? 'none' : ''; if (v != null) { d.setAttribute('cx', x(i)); d.setAttribute('cy', y(v)); } });
-    setBig($('heroValue'), pts[i].acct);
-    $('heroChange').innerHTML = heroChange(pts[i].acct, sr.base.acct, pts[i].label);
-    legend(i, pts[i].label);
-  };
-  const reset = () => drawChart();
-  el.onpointerdown = (e) => at(e.clientX);
-  el.onpointermove = (e) => { if (e.pointerType === 'mouse' || e.buttons) at(e.clientX); };
-  el.onpointerleave = reset;
-  el.onpointerup = (e) => { if (e.pointerType !== 'mouse') reset(); };
-  el.onpointercancel = reset;
 }
 function noDays(el) {
   const eqs = S.account.equity, last = eqs[eqs.length - 1];
   setBig($('heroValue'), totalNow());
   $('heroChange').innerHTML = `<span class="when" style="margin-left:0">${esc(periodName())}</span>`;
-  el.innerHTML = '<div class="empty">고른 기간에 거래일이 없습니다</div>';
+  dropHero(); el.innerHTML = '<div class="empty">고른 기간에 거래일이 없습니다</div>';
 }
 // a short date or time for the chart's ends: '11/18' or '15:50'
 function shortLabel(l) { const t = /(\d{1,2}:\d{2})/.exec(l || ''); if (t) return t[1]; const d = /(\d+)월 (\d+)일/.exec(l || ''); return d ? `${d[1]}/${d[2]}` : (l || ''); }
@@ -276,7 +253,7 @@ function hBars(pts) {
   let prev = pts[0].v;
   for (let i = 0; i < n; i += k) {
     const g = pts.slice(i, i + k), c = g[g.length - 1].v, vs = g.map((p) => p.v).concat([prev]);
-    out.push({ i0: i, i1: Math.min(n - 1, i + k - 1), o: prev, c, h: Math.max(...vs), l: Math.min(...vs) });
+    out.push({ i0: i, i1: Math.min(n - 1, i + k - 1), t: g[0].t, o: prev, v: c, h: Math.max(...vs), l: Math.min(...vs) });
     prev = c;
   }
   return out;
@@ -287,58 +264,21 @@ function drawChart() {
   const keys = cmp.filter(hasIdx);
   if (keys.length) return drawCompare(el, keys);
   if ($('cmpLegend')) $('cmpLegend').hidden = true;
-  const sr = series(), pts = sr.pts;
-  const W = Math.floor(el.clientWidth), H = Math.floor(el.clientHeight);
-  if (!W || !H) return;
+  if (!el.clientWidth || el.dataset.scrub) return;
+  const sr = series(), pts = [];
+  if (sr.pts.length && sr.pts[0].t % DAY === 0) sr.pts.forEach((p) => { p.t = Math.floor(p.t / DAY) * DAY; });
+  for (const p of sr.pts) { const z = pts[pts.length - 1]; if (z && p.t <= z.t) pts[pts.length - 1] = Object.assign({}, p, { t: z.t }); else pts.push(p); }   // one point a moment, in order
   if (sr.none) { noDays(el); return; }
   const end = pts[pts.length - 1].v;
   setBig($('heroValue'), end);
   $('heroChange').innerHTML = heroChange(end, sr.base, sr.name);
-  if (pts.length < 2) { el.innerHTML = '<div class="empty">매매가 시작되면 그래프가 그려집니다</div>'; return; }
-  const vals = pts.map((p) => p.v).concat([sr.base]);
-  let lo = Math.min(...vals), hi = Math.max(...vals);
-  // a quiet stretch stays flat: the scale never spans less than 1% of the account, so a $600 move on $1,000,000 is a
-  // small step rather than a cliff from the top to the bottom of the chart
-  const minSpan = Math.abs((hi + lo) / 2) * 0.01;
-  if (hi - lo < minSpan) { const mid = (hi + lo) / 2; lo = mid - minSpan / 2; hi = mid + minSpan / 2; }
-  const padV = (hi - lo) * 0.12 || Math.max(1, hi * 0.0005); lo -= padV; hi += padV;
-  const L = 20, R = 20, T = 26, B = 30;
-  const x = (i) => L + (i / (pts.length - 1)) * (W - L - R);
-  const y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
-  const col = end >= sr.base ? 'var(--up)' : 'var(--down)';
-  let iHi = 0, iLo = 0; pts.forEach((p, i) => { if (p.v > pts[iHi].v) iHi = i; if (p.v < pts[iLo].v) iLo = i; });
-  const tag = (i, txt, above) => { const tx = Math.max(L, Math.min(W - R, x(i))), anchor = tx < W * 0.2 ? 'start' : tx > W * 0.8 ? 'end' : 'middle';
-    return `<text x="${tx.toFixed(1)}" y="${(above ? y(pts[i].v) - 9 : y(pts[i].v) + 20).toFixed(1)}" text-anchor="${anchor}" class="ctag">${txt}</text>`; };
-  const marks = (iHi !== iLo ? tag(iHi, '최고 ' + usd(pts[iHi].v, 0), true) + tag(iLo, '최저 ' + usd(pts[iLo].v, 0), false) : '')
-    + `<text x="${L}" y="${H - 6}" class="cax">${esc(shortLabel(pts[0].label))}</text><text x="${W - R}" y="${H - 6}" text-anchor="end" class="cax">${esc(shortLabel(pts[pts.length - 1].label))}</text>`;
-  const d = pts.map((p, i) => (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(p.v).toFixed(1)).join('');
-  const yb = y(sr.base).toFixed(1);
-  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" aria-hidden="true" focusable="false">
-    <line x1="${L}" x2="${W - R}" y1="${yb}" y2="${yb}" stroke-width="1.2" stroke-dasharray="2 5" style="stroke:var(--muted)"/>
-    ${hType === 'candle' ? (() => { const bs = hBars(pts), bw = Math.max(2, Math.min(14, ((W - L - R) / bs.length) * 0.62));
-      return bs.map((b) => { const cx = x((b.i0 + b.i1) / 2), up = b.c >= b.o, c2 = up ? 'var(--up)' : 'var(--down)', y1 = y(Math.max(b.o, b.c)), y2 = y(Math.min(b.o, b.c));
-        return `<line x1="${cx.toFixed(1)}" x2="${cx.toFixed(1)}" y1="${y(b.h).toFixed(1)}" y2="${y(b.l).toFixed(1)}" stroke-width="1.4" style="stroke:${c2}"/><rect x="${(cx - bw / 2).toFixed(1)}" y="${y1.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1.5, y2 - y1).toFixed(1)}" rx="1.5" style="fill:${c2}"/>`; }).join(''); })()
-      : `<path d="${d}" fill="none" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" style="stroke:${col}"/>`}
-    <line class="cur" x1="0" x2="0" y1="${T}" y2="${H - B}" stroke-width="1" style="stroke:var(--muted);display:none"/>
-    <circle class="dot" cx="${x(pts.length - 1).toFixed(1)}" cy="${y(end).toFixed(1)}" r="5" stroke-width="2.5" style="fill:${col};stroke:var(--bg)"/>${marks}</svg>`;
+  if (pts.length < 2) { dropHero(); el.innerHTML = '<div class="empty">매매가 시작되면 그래프가 그려집니다</div>'; return; }
+  const candle = hType === 'candle', day = period !== 'day' || sr.pts[0].t % DAY === 0, data = candle ? hBars(pts) : pts;
+  heroChart(el, [{ base: sr.base, data }], { key: ['acct', period, hType, day, cv('--up')].join('|'), day, candle, base: sr.base, marks: true,
+    show: (i) => { const q = data[i]; setBig($('heroValue'), q.v); $('heroChange').innerHTML = heroChange(q.v, sr.base, candle ? pts[q.i1].label : q.label); } });
+  const vs = pts.map((p) => p.v);
   el.setAttribute('role', 'img');
-  el.setAttribute('aria-label', `${sr.name} 계좌 금액 ${usd(pts[0].v)}에서 ${usd(end)}, 최고 ${usd(pts[iHi].v)}, 최저 ${usd(pts[iLo].v)}`);
-  // touch or hover to read any point
-  const svg = el.querySelector('svg'), cur = svg.querySelector('.cur'), dot = svg.querySelector('.dot');
-  const at = (clientX) => {
-    const r = svg.getBoundingClientRect();
-    const i = Math.max(0, Math.min(pts.length - 1, Math.round(((clientX - r.left) / r.width * W - L) / (W - L - R) * (pts.length - 1))));
-    cur.setAttribute('x1', x(i)); cur.setAttribute('x2', x(i)); cur.style.display = '';
-    dot.setAttribute('cx', x(i)); dot.setAttribute('cy', y(pts[i].v));
-    setBig($('heroValue'), pts[i].v);
-    $('heroChange').innerHTML = heroChange(pts[i].v, sr.base, pts[i].label);
-  };
-  const reset = () => drawChart();
-  el.onpointerdown = (e) => at(e.clientX);
-  el.onpointermove = (e) => { if (e.pointerType === 'mouse' || e.buttons) at(e.clientX); };
-  el.onpointerleave = reset;
-  el.onpointerup = (e) => { if (e.pointerType !== 'mouse') reset(); };
-  el.onpointercancel = reset;
+  el.setAttribute('aria-label', `${sr.name} 계좌 금액 ${usd(pts[0].v)}에서 ${usd(end)}, 최고 ${usd(Math.max(...vs))}, 최저 ${usd(Math.min(...vs))}`);
 }
 let rz = 0;
 window.addEventListener('resize', () => { cancelAnimationFrame(rz); rz = requestAnimationFrame(drawChart); });

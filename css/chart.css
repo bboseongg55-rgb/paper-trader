@@ -1,0 +1,70 @@
+/* 자동매매 연습장: the TradingView-style chart screen (2026-12-21). Built on the tokens of css/exchange.css. */
+.tabbar { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.hchart { height: 270px; margin: 10px 0 0; }
+.hchart, .tv-cv { touch-action: pan-y; }
+.hbig { display: inline-flex; align-items: center; min-height: 40px; margin: 2px 16px 0; font-size: 14px; font-weight: 600; color: var(--gold); text-decoration: none; }
+
+/* what to chart: the account, the holdings, then what was sold */
+.tv-syms { display: flex; gap: 6px; padding: 12px 16px 8px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; position: relative; }
+.tv-syms::-webkit-scrollbar { display: none; }
+.tv-syms button { flex: none; display: grid; gap: 1px; min-height: 50px; padding: 7px 13px; border: 1px solid transparent; border-radius: 6px; background: var(--raise); text-align: left; cursor: pointer; }
+.tv-syms button b { font-size: 15px; font-weight: 700; }
+.tv-syms button span { font-size: 13px; font-weight: 600; min-height: 1.4em; }
+.tv-syms i { font-style: normal; }
+.tv-syms button[aria-pressed="true"] { border-color: var(--gold); background: var(--gold-soft); }
+
+.tv-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; padding: 6px 16px 10px; }
+.tv-head .nm { min-width: 0; font-size: 20px; font-weight: 700; }
+.tv-head .nm small { display: block; font-size: 13px; font-weight: 500; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tv-head .pv { flex: none; display: grid; justify-items: end; }
+.tv-head .pv b { font-size: 24px; font-weight: 700; line-height: 1.25; }
+.tv-head .pv span { font-size: 14px; font-weight: 600; }
+
+.tv { background: var(--bg); scroll-margin-top: 64px; }
+#tvRoot, #aChart { scroll-margin-top: 60px; }
+.tv-bar { display: flex; align-items: center; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 0 8px; }
+.tv-tfs { flex: 1; display: flex; min-width: 0; }
+.tv-tfs button { min-width: 46px; min-height: 44px; padding: 0 10px; border: 0; background: none; color: var(--muted); font-size: 15px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.tv-tfs button[aria-pressed="true"] { color: var(--gold); }
+.tv-full { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border: 0; background: none; color: var(--sub); cursor: pointer; }
+.tv-full svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.tv-box { position: relative; height: clamp(330px, calc(100vh - 390px), 540px); }
+.tv-cv { position: absolute; inset: 0; }
+.tv-lg { position: absolute; left: 12px; top: 8px; right: 70px; z-index: 3; pointer-events: none; font-size: 13px; line-height: 1.5; color: var(--sub); text-shadow: 0 0 4px var(--bg), 0 0 4px var(--bg); }
+.tv-lg b { color: var(--ink); font-size: 14px; }
+.tv-lg i { font-style: normal; color: var(--muted); }
+.tv-lg .up { color: var(--up); } .tv-lg .down { color: var(--down); }
+.tv-msg { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; color: var(--muted); font-size: 15px; }
+.tv-msg[hidden], .tv-pick[hidden] { display: none; }
+.tv-ind { display: flex; gap: 6px; padding: 10px 16px; overflow-x: auto; scrollbar-width: none; border-top: 1px solid var(--line); }
+.tv-ind::-webkit-scrollbar { display: none; }
+.tv-ind button { flex: none; min-height: 40px; padding: 0 13px; border: 0; border-radius: 4px; background: var(--raise); color: var(--sub); font-size: 14px; font-weight: 600; cursor: pointer; }
+.tv-ind button[aria-pressed="true"] { background: var(--gold-soft); color: var(--gold); }
+
+/* the touched badge */
+.tv-pick { border-top: 1px solid var(--line); max-height: 46vh; overflow-y: auto; }
+.tp { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: start; padding: 12px 16px; }
+.tp + .tp { border-top: 1px solid var(--line); }
+.tp b { display: block; font-size: 16px; } .tp b a { color: var(--gold); text-decoration: none; }
+.tp div > span { font-size: 13px; color: var(--muted); }
+.tp p { margin: 4px 0 0; font-size: 14px; line-height: 1.55; color: var(--sub); }
+.tp strong { font-size: 16px; text-align: right; } .tp strong small { display: block; font-size: 13px; }
+
+.tv-st { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 12px 16px; border-top: 1px solid var(--line); }
+.tv-st span { display: block; font-size: 13px; color: var(--muted); }
+.tv-st b { font-size: 17px; font-weight: 700; }
+button.trip { width: 100%; border: 0; background: none; text-align: left; cursor: pointer; }
+.trip .l span { white-space: normal; }
+.trip em { display: inline-grid; place-items: center; width: 18px; height: 18px; margin: 0 5px 0 0; border-radius: 4px; font-style: normal; font-size: 11px; font-weight: 700; color: #0b0e12; background: var(--up); }
+.trip em.sell { background: var(--down); }
+.trip em + em, .trip .l span em:nth-of-type(2) { margin-left: 8px; }
+.lnote a { color: inherit; }
+
+/* full screen: the chart takes everything but its toolbar */
+.tv-open, .tv-open body { overflow: hidden; }
+.tv.full { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+.tv.full .tv-box { flex: 1; height: auto; min-height: 0; }
+.tv.full .tv-bar { border-top: 0; }
+@media (max-height: 480px) { .tv.full .tv-ind { padding: 5px 12px; } .tv.full .tv-pick { max-height: 34vh; } }
+@media (min-width: 1024px) { .tv-box { height: 540px; } }
+@media (hover: hover) and (pointer: fine) { .tv-syms button:hover, .tv-ind button:hover { color: var(--ink); } .tv-tfs button:not([aria-pressed="true"]):hover, .tv-full:hover { color: var(--ink); } }

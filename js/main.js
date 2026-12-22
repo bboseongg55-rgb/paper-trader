@@ -21,6 +21,7 @@ function tick() {
     set('kvDay', t - acctPrev); set('kvAll', t - S.capital);
     if (idle('#v-account')) drawChart();
   } else if (v === 'asset') assetLive();
+  else if (v === 'chart') chartLive();
 }
 function startWS() {
   if (ws || !funded() || typeof WebSocket === 'undefined') return;

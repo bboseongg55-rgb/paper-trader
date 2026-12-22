@@ -41,13 +41,13 @@ function fillRow(o) {
     return `<li><details><summary class="row"><span class="side buy">매수</span>
       <span class="l"><b>${esc(o.sym)}</b><span>${o.pb === 'bd' ? esc(o.name) : `${o.qty.toLocaleString()}주 · ${usd(o.price)}`}</span></span>
       <span class="r"><b>${usd(amt)}</b><span class="muted">${esc(when)}</span></span></summary>
-      ${more([o.id != null ? ['주문번호', esc(String(o.id))] : null, ['종목', esc(o.name)], ['방법', PB_LONG[o.pb] || ''], ['체결가', usd(o.price)], ['수량', o.qty.toLocaleString() + '주'], ['체결 금액', usd(amt)], ['수수료', usd(o.fee || 0)], ['상태', o.open ? '보유 중' : '매도 완료'], o.why ? ['편입 이유', esc(o.why)] : null, o.ctx ? ['편입 당시 시장', esc(o.ctx)] : null])}</details></li>`;
+      ${more([o.id != null ? ['주문번호', esc(String(o.id))] : null, ['종목', esc(o.name)], o.pb === 'bd' ? null : ['차트', `<a href="#t/${encodeURIComponent('s:' + o.sym)}">타점 보기</a>`], ['방법', PB_LONG[o.pb] || ''], ['체결가', usd(o.price)], ['수량', o.qty.toLocaleString() + '주'], ['체결 금액', usd(amt)], ['수수료', usd(o.fee || 0)], ['상태', o.open ? '보유 중' : '매도 완료'], o.why ? ['편입 이유', esc(o.why)] : null, o.ctx ? ['편입 당시 시장', esc(o.ctx)] : null])}</details></li>`;
   }
   const fd = o.feeDetail || {};
   return `<li><details><summary class="row"><span class="side sell">매도</span>
     <span class="l"><b>${esc(o.sym)}</b><span>${o.pb === 'bd' ? esc(o.name) : `${o.qty.toLocaleString()}주 · ${usd(o.price)}`}</span></span>
     <span class="r"><b class="${cls(o.pnl)}">${sgnUsd(o.pnl)}</b><span class="muted">${esc(when)}</span></span></summary>
-    ${more([o.id != null ? ['주문번호', esc(String(o.id))] : null, ['종목', esc(o.name)], ['방법', PB_LONG[o.pb] || ''], ['매도가 / 매수가', `${usd(o.price)} / ${usd(o.entry)}`], ['수익률', `<span class="${cls(o.pnl)}">${pct(o.pct)}</span>`], ['체결 금액', usd(amt)], ['이유', esc(o.reason)], ['보유', o.pb === 'dt' || !o.days ? '당일' : o.days + '거래일'],
+    ${more([o.id != null ? ['주문번호', esc(String(o.id))] : null, ['종목', esc(o.name)], o.pb === 'bd' ? null : ['차트', `<a href="#t/${encodeURIComponent('s:' + o.sym)}">타점 보기</a>`], ['방법', PB_LONG[o.pb] || ''], ['매도가 / 매수가', `${usd(o.price)} / ${usd(o.entry)}`], ['수익률', `<span class="${cls(o.pnl)}">${pct(o.pct)}</span>`], ['체결 금액', usd(amt)], ['이유', esc(o.reason)], ['보유', o.pb === 'dt' || !o.days ? '당일' : o.days + '거래일'],
       ['수수료', `${usd(o.fee || 0)}` + (o.fee ? ` (SEC ${usd(fd.sec || 0)} · FINRA ${usd(fd.taf || 0)} · CAT ${usd(fd.cat || 0)})` : '')]])}</details></li>`;
 }
 
