@@ -1,24 +1,25 @@
 {
- "built": "2026-12-23T07:49:06.877Z",
+ "built": "2026-12-23T14:58:03.222Z",
  "asOf": {
-  "date": "2026-12-22",
-  "time": "15:50",
-  "prov": false
+  "date": "2026-12-23",
+  "time": "09:57",
+  "prov": true
  },
  "regime": "하락 추세 (200일선 아래)",
  "account": {
   "equity": {
-   "date": "2026-12-22",
-   "eq": 1005964.47,
-   "cash": 377088.76,
+   "date": "2026-12-23",
+   "eq": 1008415.44,
+   "cash": 377129.7,
    "hedge": 0,
    "n": 15,
-   "dd": 0.0209,
-   "bench": 559344.77,
-   "time": "15:50"
+   "dd": 0.0185,
+   "bench": 561451.9,
+   "time": "09:57",
+   "prov": true
   },
-  "ret": -0.009394036363636338,
-  "bench": 0.016990490909090994,
+  "ret": -0.0049377272727272326,
+  "bench": 0.02082163636363643,
   "trades": 32,
   "fees": 33.56,
   "open": [
@@ -26,121 +27,121 @@
     "sym": "NUE",
     "qty": 141,
     "entry": 269.58,
-    "price": 269.31,
+    "price": 274.95,
     "stop": 228.31,
-    "pnl": -37.97
+    "pnl": 757.27
    },
    {
     "sym": "ESLT",
     "qty": 78,
     "entry": 849.68,
-    "price": 848.83,
+    "price": 847.7,
     "stop": 775.59,
-    "pnl": -66.21
+    "pnl": -154.35
    },
    {
     "sym": "P",
     "qty": 146,
     "entry": 135.77,
-    "price": 135.63,
+    "price": 138.2,
     "stop": 95.86,
-    "pnl": -19.8
+    "pnl": 355.42
    },
    {
     "sym": "GH",
     "qty": 201,
     "entry": 174.93,
-    "price": 174.76,
+    "price": 173.53,
     "stop": 146.02,
-    "pnl": -35.13
+    "pnl": -282.36
    },
    {
     "sym": "RS",
     "qty": 149,
     "entry": 407.09,
-    "price": 406.68,
+    "price": 411.7,
     "stop": 368.06,
-    "pnl": -60.6
+    "pnl": 687.38
    },
    {
     "sym": "ILMN",
     "qty": 136,
     "entry": 231.96,
-    "price": 231.73,
+    "price": 229.34,
     "stop": 189.23,
-    "pnl": -31.52
+    "pnl": -356.56
    },
    {
     "sym": "PSX",
     "qty": 220,
     "entry": 252.16,
-    "price": 251.91,
+    "price": 251.43,
     "stop": 225.73,
-    "pnl": -55.42
+    "pnl": -161.02
    },
    {
     "sym": "LNG",
     "qty": 180,
     "entry": 312.26,
-    "price": 311.95,
+    "price": 310.08,
     "stop": 279.89,
-    "pnl": -56.15
+    "pnl": -392.75
    },
    {
     "sym": "EXPD",
     "qty": 380,
     "entry": 200.61,
-    "price": 200.41,
+    "price": 200.7,
     "stop": 185.27,
-    "pnl": -76.16
+    "pnl": 34.04
    },
    {
     "sym": "HPE",
     "qty": 350,
     "entry": 48.45,
-    "price": 48.4,
+    "price": 49.51,
     "stop": 31.82,
-    "pnl": -16.94
+    "pnl": 371.56
    },
    {
     "sym": "NTAP",
     "qty": 130,
     "entry": 200.15,
-    "price": 199.95,
+    "price": 203,
     "stop": 155.39,
-    "pnl": -25.99
+    "pnl": 370.51
    },
    {
     "sym": "DELL",
     "qty": 49,
     "entry": 346.81,
-    "price": 346.46,
+    "price": 353.49,
     "stop": 229.51,
-    "pnl": -16.98
+    "pnl": 327.49
    },
    {
     "sym": "WMB",
     "qty": 694,
     "entry": 73.74,
-    "price": 73.67,
+    "price": 74.07,
     "stop": 65.34,
-    "pnl": -51.13
+    "pnl": 226.47
    },
    {
     "sym": "SHEL",
     "qty": 539,
     "entry": 97.71,
-    "price": 97.61,
+    "price": 97.46,
     "stop": 86.89,
-    "pnl": -52.61
+    "pnl": -133.46
    },
    {
     "sym": "ARGX",
     "qty": 23,
     "entry": 1143.71,
-    "price": 1142.57,
+    "price": 1149.43,
     "stop": 892.37,
-    "pnl": -26.28
+    "pnl": 131.5
    }
   ],
   "lastTrades": [
@@ -188,68 +189,7 @@
    }
   ]
  },
- "signals": [
-  {
-   "sym": "NUE",
-   "pb": "dv",
-   "taken": true,
-   "why": ""
-  },
-  {
-   "sym": "ESLT",
-   "pb": "dv",
-   "taken": true,
-   "why": ""
-  },
-  {
-   "sym": "P",
-   "pb": "dv",
-   "taken": true,
-   "why": ""
-  },
-  {
-   "sym": "GH",
-   "pb": "dv",
-   "taken": true,
-   "why": ""
-  },
-  {
-   "sym": "RS",
-   "pb": "dv",
-   "taken": true,
-   "why": ""
-  },
-  {
-   "sym": "ILMN",
-   "pb": "dv",
-   "taken": true,
-   "why": ""
-  },
-  {
-   "sym": "PSX",
-   "pb": "dv",
-   "taken": true,
-   "why": ""
-  },
-  {
-   "sym": "LNG",
-   "pb": "dv",
-   "taken": true,
-   "why": ""
-  },
-  {
-   "sym": "EXPD",
-   "pb": "dv",
-   "taken": true,
-   "why": ""
-  },
-  {
-   "sym": "HPE",
-   "pb": "dv",
-   "taken": true,
-   "why": ""
-  }
- ],
+ "signals": [],
  "book": "2026-12-22",
  "evolution": {
   "gen": 0,
